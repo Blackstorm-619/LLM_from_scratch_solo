@@ -24,10 +24,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Receive, Scope, Send
 
 from api.inference import (
+    Candidate,
     PlainTextEncoder,
     TokenEvent,
+    attention,
     classify,
     instruct_prompt,
+    lens,
+    neighbors,
     token_events,
     tokenize,
 )
@@ -42,14 +46,26 @@ from api.registry import (
     load_registry,
 )
 from api.schemas import (
+    MAX_INSPECT_TOKENS,
+    AttentionRequest,
+    AttentionResponse,
+    CandidateOut,
     ClassifyRequest,
     ClassifyResponse,
     ErrorResponse,
     GenerateRequest,
     HealthResponse,
+    InspectRequest,
     InstructRequest,
     InstructResponse,
+    LensPosition,
+    LensPrediction,
+    LogitLensRequest,
+    LogitLensResponse,
     ModelInfo,
+    Neighbor,
+    NeighborsRequest,
+    NeighborsResponse,
     SamplingParams,
     TokenizeRequest,
     TokenizeResponse,
@@ -58,6 +74,7 @@ from api.schemas import (
 from api.settings import Settings
 from api.streaming import BackgroundStream
 from llm.classification import SPAM_LABELS
+from llm.introspection import default_lens_layers
 from llm.model import count_parameters
 
 logger = logging.getLogger(__name__)
@@ -90,10 +107,15 @@ class _StoppableStreamingResponse(StreamingResponse):
 
 
 class PromptTooLongError(Exception):
-    def __init__(self, tokens: int, limit: int) -> None:
+    def __init__(self, tokens: int, limit: int, what: str = "the model's context") -> None:
         super().__init__(f"prompt has {tokens} tokens, limit {limit}")
         self.tokens = tokens
         self.limit = limit
+        self.what = what
+
+
+class InvalidParameterError(Exception):
+    """A request value that is valid on its own but not for the loaded model."""
 
 
 def _error(
@@ -192,8 +214,12 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         return _error(
             422,
             "prompt_too_long",
-            f"Prompt is {exc.tokens} tokens; the model's context is {exc.limit} tokens",
+            f"Prompt is {exc.tokens} tokens; {exc.what} is {exc.limit} tokens",
         )
+
+    @app.exception_handler(InvalidParameterError)
+    async def on_invalid_parameter(_: Request, exc: InvalidParameterError) -> JSONResponse:
+        return _error(422, "invalid_parameter", str(exc))
 
     @app.exception_handler(ModelUnavailableError)
     async def on_unavailable(_: Request, exc: ModelUnavailableError) -> JSONResponse:
@@ -236,6 +262,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         prompt_ids: list[int],
         params: SamplingParams,
         max_new_tokens: int,
+        use_kv_cache: bool = True,
     ) -> StreamingResponse:
         check_prompt_length(handle, prompt_ids)
         # Take the lock before answering, so a busy model gives a real 503 status. The
@@ -253,6 +280,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
                     top_k=params.top_k,
                     seed=params.seed,
                     device=reg.device,
+                    use_kv_cache=use_kv_cache,
                 ),
                 on_exit=handle.lock.release,
             )
@@ -264,7 +292,14 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
             # The outer finally covers every exit, including a disconnect at the very
             # first yield, so an abandoned stream stops decoding and frees the model.
             try:
-                yield _sse("start", {"model": handle.role, "prompt_tokens": len(prompt_ids)})
+                yield _sse(
+                    "start",
+                    {
+                        "model": handle.role,
+                        "prompt_tokens": len(prompt_ids),
+                        "kv_cache": use_kv_cache,
+                    },
+                )
                 start = time.perf_counter()
                 count = 0
                 try:
@@ -296,6 +331,19 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    def inspect_ids(handle: LoadedModel, req: InspectRequest) -> list[int]:
+        ids = req.token_ids if req.token_ids is not None else encoder.encode(req.prompt or "")
+        limit = min(MAX_INSPECT_TOKENS, handle.model.cfg.context_length)
+        if len(ids) > limit:
+            raise PromptTooLongError(len(ids), limit, "the inspection limit")
+        return ids
+
+    def tokens_out(ids: list[int]) -> list[TokenOut]:
+        return [TokenOut(id=i, piece=encoder.decode([i])) for i in ids]
+
+    def candidate_out(c: Candidate) -> CandidateOut:
+        return CandidateOut(id=c.id, piece=c.piece, p=c.p)
 
     # -- routes ---------------------------------------------------------------
 
@@ -348,7 +396,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         reg = get_registry(request)
         handle = reg.get("base")
         return await stream_response(
-            reg, handle, encoder.encode(req.prompt), req, req.max_new_tokens
+            reg, handle, encoder.encode(req.prompt), req, req.max_new_tokens, req.use_kv_cache
         )
 
     @router.post(
@@ -420,6 +468,99 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
             label=result.label,
             confidence=result.confidence,
             probabilities=dict(zip(labels, result.probabilities, strict=True)),
+        )
+
+    @router.post("/attention")
+    async def attention_weights(req: AttentionRequest, request: Request) -> AttentionResponse:
+        """Causal self-attention weights of pretrained GPT-2 124M for a prompt.
+
+        One layer (default: last) and one head (default: the mean of all heads).
+        """
+        reg = get_registry(request)
+        handle = reg.get("base")
+        cfg = handle.model.cfg
+        layer = req.layer if req.layer is not None else cfg.n_layers
+        if layer > cfg.n_layers:
+            raise InvalidParameterError(f"layer must be between 1 and {cfg.n_layers}")
+        if req.head is not None and req.head > cfg.n_heads:
+            raise InvalidParameterError(f"head must be between 1 and {cfg.n_heads}")
+        ids = inspect_ids(handle, req)
+        weights = await run_with_lock(
+            handle.lock,
+            settings.lock_timeout_s,
+            lambda: attention(handle.model, ids, layer=layer, head=req.head, device=reg.device),
+        )
+        return AttentionResponse(
+            tokens=tokens_out(ids),
+            layer=layer,
+            head=req.head,
+            num_layers=cfg.n_layers,
+            num_heads=cfg.n_heads,
+            weights=weights,
+        )
+
+    @router.post("/logit-lens")
+    async def logit_lens_route(req: LogitLensRequest, request: Request) -> LogitLensResponse:
+        """Next-token guesses of GPT-2 124M after intermediate layers (logit lens).
+
+        Each listed block's hidden states go through the model's own ``final_norm`` and
+        ``out_head``. Returned for every position of the input.
+        """
+        reg = get_registry(request)
+        handle = reg.get("base")
+        n_layers = handle.model.cfg.n_layers
+        layers = req.layers if req.layers is not None else default_lens_layers(n_layers)
+        if any(layer > n_layers for layer in layers):
+            raise InvalidParameterError(f"layers must be between 1 and {n_layers}")
+        layers = sorted(set(layers))
+        ids = inspect_ids(handle, req)
+        result = await run_with_lock(
+            handle.lock,
+            settings.lock_timeout_s,
+            lambda: lens(
+                handle.model, encoder, ids, layers=layers, top_n=req.top_n, device=reg.device
+            ),
+        )
+        tokens = tokens_out(ids)
+        return LogitLensResponse(
+            layers=list(result.layers),
+            num_layers=n_layers,
+            positions=[
+                LensPosition(
+                    position=t,
+                    token=tokens[t],
+                    layers=[
+                        LensPrediction(layer=layer, top=[candidate_out(c) for c in top])
+                        for layer, top in zip(result.layers, per_layer, strict=True)
+                    ],
+                )
+                for t, per_layer in enumerate(result.positions)
+            ],
+        )
+
+    @router.post("/embeddings/neighbors")
+    async def embedding_neighbors(req: NeighborsRequest, request: Request) -> NeighborsResponse:
+        """Nearest tokens to one token by cosine similarity of GPT-2 124M's ``tok_emb``."""
+        reg = get_registry(request)
+        handle = reg.get("base")
+        if req.token_id is not None:
+            token_id = req.token_id
+        else:
+            ids = encoder.encode(req.text or "")
+            if len(ids) != 1:
+                pieces = [encoder.decode([i]) for i in ids]
+                raise InvalidParameterError(
+                    f"text must be exactly one token; it encodes to {len(ids)}: {pieces!r}"
+                )
+            token_id = ids[0]
+        found = await run_with_lock(
+            handle.lock,
+            settings.lock_timeout_s,
+            lambda: neighbors(handle.model, encoder, token_id, k=req.k),
+        )
+        return NeighborsResponse(
+            token=TokenOut(id=token_id, piece=encoder.decode([token_id])),
+            neighbors=[Neighbor(id=c.id, piece=c.piece, similarity=c.p) for c in found],
         )
 
     app.include_router(router)

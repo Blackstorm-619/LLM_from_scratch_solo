@@ -112,6 +112,28 @@ class MultiHeadAttention(nn.Module):
         out: torch.Tensor = self.out_proj(context_vec)
         return out
 
+    def attention_weights(self, x: torch.Tensor) -> torch.Tensor:
+        """Return the causal attention weights for ``x`` without using the KV cache.
+
+        The same math as :meth:`forward` (scaled dot product, causal mask, softmax)
+        but without dropout, stopping before the values are mixed. Used to visualise
+        what each head attends to.
+
+        Returns:
+            Weights of shape ``(batch, num_heads, num_tokens, num_tokens)``; each row
+            sums to 1 and is zero above the diagonal.
+        """
+        num_tokens = x.shape[1]
+        if num_tokens > self.context_length:
+            raise ValueError(
+                f"Sequence length {num_tokens} exceeds context_length {self.context_length}"
+            )
+        queries = self._split_heads(self.W_query(x))
+        keys = self._split_heads(self.W_key(x))
+        attn_scores = queries @ keys.transpose(2, 3)
+        attn_scores.masked_fill_(self.mask.bool()[:num_tokens, :num_tokens], -torch.inf)
+        return torch.softmax(attn_scores / keys.shape[-1] ** 0.5, dim=-1)
+
     def reset_cache(self) -> None:
         """Drop all cached keys/values."""
         self.cache_k, self.cache_v = None, None

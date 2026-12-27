@@ -180,7 +180,7 @@ def test_generate_stream_events(client: TestClient) -> None:
     )
     kinds = [kind for kind, _ in events]
     assert kinds[0] == "start" and kinds[-1] == "done"
-    assert events[0][1] == {"model": "base", "prompt_tokens": 3}
+    assert events[0][1] == {"model": "base", "prompt_tokens": 3, "kv_cache": True}
     tokens = [data for kind, data in events if kind == "token"]
     assert 1 <= len(tokens) <= 6
     for token in tokens:
@@ -668,3 +668,169 @@ def test_loaded_checkpoint_exposes_eval_sidecar(tmp_path: Any) -> None:
 
     assert loaded.metadata == {"task": "instruct", "eval": {"ollama_score": 50.27}}
     assert ckpt.read_bytes() == before  # the checkpoint itself is never modified
+
+
+# -- KV cache toggle ---------------------------------------------------------
+
+
+def test_generate_without_kv_cache_gives_same_tokens(client: TestClient) -> None:
+    base = {"prompt": "Every effort moves", "max_new_tokens": 6, "temperature": 0.0}
+    cached = _stream(client, "/api/generate/stream", base)
+    uncached = _stream(client, "/api/generate/stream", {**base, "use_kv_cache": False})
+    assert uncached[0][1]["kv_cache"] is False
+
+    def ids(events: list[tuple[str, Any]]) -> list[int]:
+        return [data["id"] for kind, data in events if kind == "token"]
+
+    assert ids(cached) == ids(uncached)
+
+
+def test_generate_kv_cache_flag_must_be_bool(client: TestClient) -> None:
+    payload = {"prompt": "Hi", "use_kv_cache": "no"}
+    assert_error(client.post("/api/generate/stream", json=payload), 422, "validation_error")
+
+
+# -- glass box: attention ----------------------------------------------------
+
+
+def test_attention_defaults_to_last_layer_mean(client: TestClient) -> None:
+    response = client.post("/api/attention", json={"prompt": "Hello world, I am"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert [t["piece"] for t in body["tokens"]] == ["Hello", " world", ",", " I", " am"]
+    assert (body["layer"], body["head"]) == (TINY_CFG.n_layers, None)
+    assert (body["num_layers"], body["num_heads"]) == (TINY_CFG.n_layers, TINY_CFG.n_heads)
+    weights = body["weights"]
+    assert len(weights) == 5 and all(len(row) == 5 for row in weights)
+    for i, row in enumerate(weights):
+        assert sum(row) == pytest.approx(1.0, abs=1e-3)
+        assert all(w == 0 for w in row[i + 1 :])
+
+
+def test_attention_accepts_token_ids_and_head(client: TestClient) -> None:
+    body = client.post(
+        "/api/attention", json={"token_ids": [15496, 995], "layer": 1, "head": 2}
+    ).json()
+    assert body["head"] == 2
+    assert body["tokens"] == [{"id": 15496, "piece": "Hello"}, {"id": 995, "piece": " world"}]
+    assert body["weights"][0] == [1.0, 0.0]
+
+
+@pytest.mark.parametrize(
+    ("payload", "code"),
+    [
+        ({"prompt": "Hi", "layer": 3}, "invalid_parameter"),
+        ({"prompt": "Hi", "head": 5}, "invalid_parameter"),
+        ({"prompt": "Hi", "layer": 0}, "validation_error"),
+        ({}, "validation_error"),
+        ({"prompt": "Hi", "token_ids": [1]}, "validation_error"),
+        ({"prompt": "   "}, "validation_error"),
+        ({"token_ids": []}, "validation_error"),
+        ({"token_ids": [50257]}, "validation_error"),
+        ({"token_ids": [1.5]}, "validation_error"),
+    ],
+)
+def test_attention_validation(client: TestClient, payload: dict[str, Any], code: str) -> None:
+    assert_error(client.post("/api/attention", json=payload), 422, code)
+
+
+def test_inspection_rejects_prompt_longer_than_context(client: TestClient) -> None:
+    body = assert_error(
+        client.post("/api/attention", json={"prompt": "word " * 40}), 422, "prompt_too_long"
+    )
+    assert "inspection limit" in body["error"]["message"]
+
+
+def test_attention_busy(client: TestClient, registry: ModelRegistry) -> None:
+    lock = registry.get("base").lock
+    assert lock.acquire()
+    try:
+        response = client.post("/api/attention", json={"prompt": "Hi"})
+    finally:
+        lock.release()
+    assert_error(response, 503, "model_busy")
+
+
+def test_inspection_needs_base_model() -> None:
+    app = create_app(Settings(), registry=_registry(("classifier",)))
+    with TestClient(app) as client:
+        for path, payload in [
+            ("/api/attention", {"prompt": "Hi"}),
+            ("/api/logit-lens", {"prompt": "Hi"}),
+            ("/api/embeddings/neighbors", {"token_id": 1}),
+        ]:
+            assert_error(client.post(path, json=payload), 503, "model_unavailable")
+
+
+# -- glass box: logit lens ---------------------------------------------------
+
+
+def test_logit_lens_every_position_and_default_layers(
+    client: TestClient, registry: ModelRegistry
+) -> None:
+    response = client.post("/api/logit-lens", json={"token_ids": [15496, 995, 11]})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["layers"] == [1, 2] and body["num_layers"] == TINY_CFG.n_layers
+    assert [p["position"] for p in body["positions"]] == [0, 1, 2]
+    last = body["positions"][-1]
+    assert last["token"] == {"id": 11, "piece": ","}
+    assert [entry["layer"] for entry in last["layers"]] == [1, 2]
+    top = last["layers"][-1]["top"]
+    assert len(top) == 5
+    with torch.no_grad():
+        logits = registry.get("base").model(torch.tensor([[15496, 995, 11]]))[0, -1]
+    assert top[0]["id"] == int(torch.argmax(logits))
+    assert top[0]["p"] == pytest.approx(float(torch.softmax(logits, -1).max()), rel=1e-5)
+
+
+def test_logit_lens_custom_layers_are_deduplicated_and_sorted(client: TestClient) -> None:
+    body = client.post(
+        "/api/logit-lens", json={"prompt": "Hello", "layers": [2, 1, 2], "top_n": 2}
+    ).json()
+    assert body["layers"] == [1, 2]
+    assert len(body["positions"][0]["layers"][0]["top"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("payload", "code"),
+    [
+        ({"prompt": "Hi", "layers": [12]}, "invalid_parameter"),
+        ({"prompt": "Hi", "layers": []}, "validation_error"),
+        ({"prompt": "Hi", "layers": [0]}, "validation_error"),
+        ({"prompt": "Hi", "top_n": 11}, "validation_error"),
+    ],
+)
+def test_logit_lens_validation(client: TestClient, payload: dict[str, Any], code: str) -> None:
+    assert_error(client.post("/api/logit-lens", json=payload), 422, code)
+
+
+# -- glass box: embedding neighbours ------------------------------------------
+
+
+def test_neighbors_by_text_and_id_agree(client: TestClient) -> None:
+    by_text = client.post("/api/embeddings/neighbors", json={"text": " world", "k": 4})
+    assert by_text.status_code == 200, by_text.text
+    body = by_text.json()
+    assert body["token"] == {"id": 995, "piece": " world"}
+    assert len(body["neighbors"]) == 4
+    assert 995 not in [n["id"] for n in body["neighbors"]]
+    sims = [n["similarity"] for n in body["neighbors"]]
+    assert sims == sorted(sims, reverse=True) and all(-1 <= s <= 1 for s in sims)
+    by_id = client.post("/api/embeddings/neighbors", json={"token_id": 995, "k": 4}).json()
+    assert by_id == body
+
+
+@pytest.mark.parametrize(
+    ("payload", "code"),
+    [
+        ({"text": "Hello world"}, "invalid_parameter"),
+        ({"text": " world", "token_id": 995}, "validation_error"),
+        ({}, "validation_error"),
+        ({"token_id": 50257}, "validation_error"),
+        ({"token_id": 1, "k": 0}, "validation_error"),
+        ({"token_id": 1, "k": 51}, "validation_error"),
+    ],
+)
+def test_neighbors_validation(client: TestClient, payload: dict[str, Any], code: str) -> None:
+    assert_error(client.post("/api/embeddings/neighbors", json=payload), 422, code)

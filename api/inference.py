@@ -12,6 +12,7 @@ import torch
 from llm.classification import ClassificationResult, classify_text
 from llm.generation import stream_generate
 from llm.instruction import RESPONSE_HEADER, format_input
+from llm.introspection import attention_map, logit_lens, nearest_neighbors
 from llm.model import GPTModel
 from llm.tokenizer import GPT2_EOS_ID, get_gpt2_tokenizer
 
@@ -75,6 +76,7 @@ def token_events(
     top_k: int | None,
     seed: int | None,
     device: torch.device,
+    use_kv_cache: bool = True,
 ) -> Iterator[TokenEvent]:
     """Stream tokens for ``prompt_ids``, stopping at end of text.
 
@@ -95,6 +97,7 @@ def token_events(
         top_k=top_k,
         eos_id=GPT2_EOS_ID,
         top_n=TOP_N,
+        use_cache=use_kv_cache,
         generator=generator,
     )
     try:
@@ -110,6 +113,64 @@ def token_events(
             )
     finally:
         steps.close()  # resets the KV cache even when the consumer stops early
+
+
+@dataclass(frozen=True)
+class LensResult:
+    layers: tuple[int, ...]
+    # positions[t][k] -> the top candidates after layers[k] for position t
+    positions: tuple[tuple[tuple[Candidate, ...], ...], ...]
+
+
+def attention(
+    model: GPTModel,
+    token_ids: list[int],
+    *,
+    layer: int,
+    head: int | None,
+    device: torch.device,
+) -> list[list[float]]:
+    """Attention weights as nested lists, rounded to keep the JSON small."""
+    idx = torch.tensor([token_ids], dtype=torch.long, device=device)
+    weights = attention_map(model, idx, layer=layer, head=head)
+    rows: list[list[float]] = weights.double().cpu().tolist()
+    # Round in Python: float32 values rounded by torch still print with ~16 digits.
+    return [[round(w, 4) for w in row] for row in rows]
+
+
+def lens(
+    model: GPTModel,
+    encoder: PlainTextEncoder,
+    token_ids: list[int],
+    *,
+    layers: list[int],
+    top_n: int,
+    device: torch.device,
+) -> LensResult:
+    idx = torch.tensor([token_ids], dtype=torch.long, device=device)
+    results = logit_lens(model, idx, layers=layers, top_n=top_n)
+    per_layer = [(r.token_ids.cpu().tolist(), r.probs.float().cpu().tolist()) for r in results]
+    positions = tuple(
+        tuple(
+            tuple(
+                Candidate(id=i, piece=encoder.decode([i]), p=p)
+                for i, p in zip(ids[t], probs[t], strict=True)
+            )
+            for ids, probs in per_layer
+        )
+        for t in range(len(token_ids))
+    )
+    return LensResult(layers=tuple(layers), positions=positions)
+
+
+def neighbors(
+    model: GPTModel, encoder: PlainTextEncoder, token_id: int, *, k: int
+) -> list[Candidate]:
+    """Nearest tokens in embedding space; ``Candidate.p`` holds the cosine similarity."""
+    return [
+        Candidate(id=i, piece=encoder.decode([i]), p=sim)
+        for i, sim in nearest_neighbors(model, token_id, k=k)
+    ]
 
 
 def instruct_prompt(instruction: str, input_text: str) -> str:
