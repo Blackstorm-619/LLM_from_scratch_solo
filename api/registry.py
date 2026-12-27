@@ -27,7 +27,6 @@ DISPLAY_NAMES: dict[ModelRole, str] = {
     "instruct": "GPT-2 355M (instruction fine-tuned, ch. 7)",
     "classifier": "GPT-2 124M spam classifier (ch. 6)",
 }
-KINDS: dict[ModelRole, str] = {"base": "base", "instruct": "instruct", "classifier": "classifier"}
 
 
 class ModelUnavailableError(Exception):

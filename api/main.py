@@ -33,7 +33,6 @@ from api.inference import (
 from api.locking import acquire, run_with_lock
 from api.registry import (
     DISPLAY_NAMES,
-    KINDS,
     ROLES,
     LoadedModel,
     ModelBusyError,
@@ -66,6 +65,13 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     422: {"model": ErrorResponse, "description": "Invalid request"},
     503: {"model": ErrorResponse, "description": "Model not loaded or busy"},
 }
+
+
+class PromptTooLongError(Exception):
+    def __init__(self, tokens: int, limit: int) -> None:
+        super().__init__(f"prompt has {tokens} tokens, limit {limit}")
+        self.tokens = tokens
+        self.limit = limit
 
 
 def _error(
@@ -125,12 +131,6 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         lifespan=lifespan,
     )
     app.state.registry = registry
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.allowed_origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
-    )
 
     @app.middleware("http")
     async def limit_body_size(
@@ -146,6 +146,15 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
                 return _error(413, "payload_too_large", "Request body is too large")
         return await call_next(request)
 
+    # Added last so it is the outermost middleware: early error responses (413/411)
+    # still carry CORS headers, so the browser can read them.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
+
     # -- error handlers -------------------------------------------------------
 
     @app.exception_handler(RequestValidationError)
@@ -155,6 +164,14 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
             for err in exc.errors()
         ]
         return _error(422, "validation_error", "Invalid request", details)
+
+    @app.exception_handler(PromptTooLongError)
+    async def on_prompt_too_long(_: Request, exc: PromptTooLongError) -> JSONResponse:
+        return _error(
+            422,
+            "prompt_too_long",
+            f"Prompt is {exc.tokens} tokens; the model's context is {exc.limit} tokens",
+        )
 
     @app.exception_handler(ModelUnavailableError)
     async def on_unavailable(_: Request, exc: ModelUnavailableError) -> JSONResponse:
@@ -178,6 +195,13 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
 
     # -- helpers --------------------------------------------------------------
 
+    def check_prompt_length(handle: LoadedModel, prompt_ids: list[int]) -> None:
+        # Longer prompts would be silently cut from the front (losing e.g. the
+        # instruction header), so reject them instead.
+        limit = handle.model.cfg.context_length
+        if len(prompt_ids) > limit:
+            raise PromptTooLongError(len(prompt_ids), limit)
+
     def get_registry(request: Request) -> ModelRegistry:
         reg: ModelRegistry | None = request.app.state.registry
         if reg is None:  # only possible if the lifespan did not run
@@ -191,6 +215,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         params: SamplingParams,
         max_new_tokens: int,
     ) -> StreamingResponse:
+        check_prompt_length(handle, prompt_ids)
         # Take the lock before answering, so a busy model gives a real 503 status. The
         # worker thread releases it when generation ends or is stopped.
         if not await acquire(handle.lock, settings.lock_timeout_s):
@@ -225,6 +250,8 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
                 logger.exception("Generation failed")
                 yield _sse("error", {"code": "generation_failed", "message": "Generation failed"})
                 return
+            finally:
+                await events.aclose()  # on disconnect: tell the worker to stop now
             elapsed = time.perf_counter() - start
             yield _sse(
                 "done",
@@ -263,7 +290,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         for role in ROLES:
             handle = reg.models.get(role)
             info = ModelInfo(
-                name=role, display_name=DISPLAY_NAMES[role], kind=KINDS[role], loaded=bool(handle)
+                name=role, display_name=DISPLAY_NAMES[role], kind=role, loaded=bool(handle)
             )
             if handle is None:
                 info.error = reg.errors.get(role, "not configured")
@@ -315,6 +342,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         handle = reg.get("instruct")
         prompt = instruct_prompt(req.instruction, req.input)
         prompt_ids = encoder.encode(prompt)
+        check_prompt_length(handle, prompt_ids)
 
         def run() -> tuple[str, int]:
             pieces = [

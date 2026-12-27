@@ -43,8 +43,11 @@ def _registry(roles: tuple[str, ...] = ("base", "instruct", "classifier")) -> Mo
     if "base" in roles:
         reg.models["base"] = LoadedModel(role="base", model=_tiny())
     if "instruct" in roles:
+        torch.manual_seed(2)
+        # The Alpaca template alone is ~40 tokens, so this model needs a longer context.
+        instruct_model = GPTModel(TINY_CFG.with_overrides(context_length=128)).eval()
         reg.models["instruct"] = LoadedModel(
-            role="instruct", model=_tiny(2), metadata={"final_losses": {"val": 0.6}}
+            role="instruct", model=instruct_model, metadata={"final_losses": {"val": 0.6}}
         )
     if "classifier" in roles:
         reg.models["classifier"] = LoadedModel(
@@ -374,7 +377,7 @@ def test_background_stream_stops_early_and_releases() -> None:
             got.append(item)
             if len(got) == 2:
                 break
-        await stream.aclose()  # type: ignore[attr-defined]
+        await stream.aclose()
         return got
 
     got = asyncio.run(consume_two())
@@ -483,3 +486,28 @@ def test_models_drop_non_finite_metadata() -> None:
     assert response.status_code == 200
     base = next(m for m in response.json() if m["name"] == "base")
     assert base["metadata"] == {"ok": 1.5, "nested": {}}
+
+
+def test_early_error_responses_carry_cors_headers() -> None:
+    app = create_app(Settings(max_body_bytes=100, allowed_origins=[ORIGIN]), registry=_registry())
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/tokenize", json={"text": "x" * 500}, headers={"Origin": ORIGIN}
+        )
+    assert_error(response, 413, "payload_too_large")
+    assert response.headers.get("access-control-allow-origin") == ORIGIN
+
+
+@pytest.mark.parametrize(
+    ("path", "payload"),
+    [
+        ("/api/generate/stream", {"prompt": "word " * 40}),
+        ("/api/instruct", {"instruction": "word " * 200}),
+        ("/api/instruct/stream", {"instruction": "word " * 200}),
+    ],
+)
+def test_prompt_longer_than_context_rejected(
+    client: TestClient, path: str, payload: dict[str, Any]
+) -> None:
+    body = assert_error(client.post(path, json=payload), 422, "prompt_too_long")
+    assert "context is" in body["error"]["message"]

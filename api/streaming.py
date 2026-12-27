@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import threading
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Iterator
 from typing import Literal, TypeVar, cast
 
 T = TypeVar("T")
@@ -23,7 +23,7 @@ _Message = tuple[Literal["item", "error", "done"], object]
 
 def start_background_stream(
     make_iter: Callable[[], Iterator[T]], on_exit: Callable[[], None]
-) -> AsyncIterator[T]:
+) -> AsyncGenerator[T, None]:
     """Start iterating ``make_iter()`` in a thread now; return an async iterator of its items.
 
     ``on_exit`` runs in the worker thread once iteration has finished, failed or
@@ -60,7 +60,7 @@ def start_background_stream(
 
     threading.Thread(target=worker, name="llm-stream", daemon=True).start()
 
-    async def consume() -> AsyncIterator[T]:
+    async def consume() -> AsyncGenerator[T, None]:
         try:
             while True:
                 kind, payload = await queue.get()
