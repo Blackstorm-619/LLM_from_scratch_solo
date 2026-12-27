@@ -5,11 +5,11 @@ import { Sidebar } from "./components/Sidebar";
 import { HealthContext, useHealthPolling } from "./hooks/useHealth";
 import { type TabId, useHashTab } from "./hooks/useHashTab";
 import { useTheme } from "./hooks/useTheme";
+import { Playground } from "./tabs/Playground";
 import { TabPlaceholder } from "./tabs/TabPlaceholder";
 import { tabFor } from "./tabs/tabs";
 
-const COMING: Record<TabId, string> = {
-  playground: "Prompt box, sampling controls and the live token stream arrive in M5.2.",
+const COMING: Record<Exclude<TabId, "playground">, string> = {
   instruct: "Instruction and input fields, raw prompt view and base-model comparison arrive in M5.4.",
   spam: "Message box, example messages and the verdict card arrive in M5.4.",
 };
@@ -48,7 +48,11 @@ export function App() {
         <Sidebar tab={tab} onTab={setTab} theme={theme} onTheme={setTheme} />
         <main id="main" className="workspace" ref={main} tabIndex={-1}>
           <HealthBanner />
-          <TabPlaceholder key={tab} tab={active} coming={COMING[tab]} />
+          {tab === "playground" ? (
+            <Playground />
+          ) : (
+            <TabPlaceholder key={tab} tab={active} coming={COMING[tab]} />
+          )}
         </main>
       </div>
     </HealthContext.Provider>

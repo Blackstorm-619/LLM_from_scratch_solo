@@ -3,6 +3,8 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import "./styles/tokens.css";
 import "./styles/app.css";
+import "./styles/controls.css";
+import "./styles/playground.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

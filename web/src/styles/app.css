@@ -82,6 +82,13 @@ code {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
   min-height: 100vh;
+  /* Paint the sidebar column full height: the sticky sidebar itself is only 100vh tall. */
+  background-image: linear-gradient(
+    to right,
+    var(--surface) calc(var(--sidebar-width) - 1px),
+    var(--border) calc(var(--sidebar-width) - 1px) var(--sidebar-width),
+    transparent var(--sidebar-width)
+  );
 }
 
 .workspace {
@@ -416,6 +423,7 @@ code {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
+    background-image: none;
   }
 
   .sidebar {

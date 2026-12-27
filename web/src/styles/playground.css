@@ -1,0 +1,449 @@
+/* ---- layout -------------------------------------------------------------- */
+
+.workspace > .playground {
+  max-width: 1120px;
+}
+
+.playground {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-areas:
+    "prompt side"
+    "output side";
+  grid-template-rows: auto 1fr;
+  gap: var(--space-5) var(--space-6);
+  align-items: start;
+}
+
+.pg-prompt {
+  grid-area: prompt;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pg-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  position: sticky;
+  top: var(--space-5);
+}
+
+.pg-output {
+  grid-area: output;
+  min-height: 220px;
+}
+
+@media (max-width: 1180px) {
+  .playground {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "prompt"
+      "output"
+      "side";
+    grid-template-rows: auto;
+  }
+
+  .pg-side {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--space-5) var(--space-6);
+  }
+}
+
+/* ---- prompt -------------------------------------------------------------- */
+
+.prompt-input {
+  font-size: var(--fs-md);
+}
+
+.preset-source {
+  margin-top: calc(-1 * var(--space-1));
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.kv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.kv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.kv-badge {
+  padding: 1px var(--space-2);
+  border: 1px solid var(--accent-wash-strong);
+  border-radius: var(--radius-control);
+  background: var(--accent-wash);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text);
+  cursor: help;
+}
+
+/* ---- sampling controls --------------------------------------------------- */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.control-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.control-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.control-hint {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.seed-input {
+  max-width: 160px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+/* ---- probability preview (SVG) ------------------------------------------- */
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.preview figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preview-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.preview-caption,
+.preview-note {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.preview svg {
+  display: block;
+  overflow: visible;
+}
+
+.preview-hit {
+  fill: transparent;
+}
+
+.preview-hit.is-hover {
+  fill: var(--hover);
+}
+
+.preview-label {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--text-muted);
+}
+
+.preview-row.is-cut .preview-label {
+  fill: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.preview-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.preview-bar {
+  fill: var(--accent);
+}
+
+.preview-value {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  fill: var(--text);
+}
+
+.preview-divider line {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 3;
+}
+
+.preview-divider text {
+  font-size: 10.5px;
+  fill: var(--text-faint);
+}
+
+/* ---- token stream -------------------------------------------------------- */
+
+.stream {
+  position: relative;
+  padding: var(--space-4);
+  outline: none;
+}
+
+.stream:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+
+.stream-text {
+  max-width: 72ch;
+  font-size: var(--fs-md);
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stream-prompt {
+  color: var(--text-muted);
+}
+
+.tok {
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: default;
+}
+
+.tok.is-active {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+/* Heat: one hue, five steps from faint to strong (probability of the picked token). */
+.heat-on .tok.heat-0,
+.heat-swatch.heat-0 {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.heat-on .tok.heat-1,
+.heat-swatch.heat-1 {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.heat-on .tok.heat-2,
+.heat-swatch.heat-2 {
+  background: color-mix(in srgb, var(--accent) 29%, transparent);
+}
+
+.heat-on .tok.heat-3,
+.heat-swatch.heat-3 {
+  background: color-mix(in srgb, var(--accent) 41%, transparent);
+}
+
+.heat-on .tok.heat-4,
+.heat-swatch.heat-4 {
+  background: color-mix(in srgb, var(--accent) 54%, transparent);
+}
+
+.caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: -0.18em;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.heat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 var(--space-4) var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.heat-legend ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.heat-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.heat-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* ---- popover ------------------------------------------------------------- */
+
+.popover {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--raised);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.popover-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.piece {
+  padding: 0 4px;
+  background: var(--hover);
+  font-size: var(--fs-xs);
+  white-space: pre;
+}
+
+.topk {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topk li {
+  display: grid;
+  grid-template-columns: 92px 1fr 44px;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.topk li .piece {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topk-bar {
+  height: 8px;
+}
+
+.topk-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--border-strong);
+}
+
+.topk li.is-chosen {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.topk li.is-chosen .topk-bar span {
+  background: var(--accent);
+}
+
+.topk-p {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.popover-note {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+/* Dark mode gets its own, stronger steps: low alphas vanish on a near-black page. */
+:root[data-theme="dark"] .heat-on .tok.heat-0,
+:root[data-theme="dark"] .heat-swatch.heat-0 {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+:root[data-theme="dark"] .heat-on .tok.heat-1,
+:root[data-theme="dark"] .heat-swatch.heat-1 {
+  background: color-mix(in srgb, var(--accent) 23%, transparent);
+}
+
+:root[data-theme="dark"] .heat-on .tok.heat-2,
+:root[data-theme="dark"] .heat-swatch.heat-2 {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+:root[data-theme="dark"] .heat-on .tok.heat-3,
+:root[data-theme="dark"] .heat-swatch.heat-3 {
+  background: color-mix(in srgb, var(--accent) 49%, transparent);
+}
+
+:root[data-theme="dark"] .heat-on .tok.heat-4,
+:root[data-theme="dark"] .heat-swatch.heat-4 {
+  background: color-mix(in srgb, var(--accent) 64%, transparent);
+}
+
+:root[data-theme="dark"] .popover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
