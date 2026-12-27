@@ -1,0 +1,483 @@
+/* Playground: composer and output on the left, a quiet settings column on the right. */
+
+/* ---- layout -------------------------------------------------------------- */
+
+.playground {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: var(--space-8);
+  align-items: start;
+}
+
+.pg-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+  min-width: 0;
+}
+
+.pg-main > .inline-error {
+  margin-top: calc(-1 * var(--space-6));
+}
+
+.pg-side {
+  position: sticky;
+  top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--border);
+}
+
+/* Too narrow for two columns: settings move under the output, in a grid. */
+@container (max-width: 960px) {
+  .playground {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-section);
+  }
+
+  .pg-side {
+    position: static;
+    padding: var(--space-6) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .pg-side .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-5) var(--space-6);
+  }
+}
+
+/* ---- composer extras ------------------------------------------------------ */
+
+.prompt-input {
+  font-size: var(--fs-md);
+}
+
+.kv {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.kv-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.kv-status .link-button {
+  margin-left: var(--space-2);
+}
+
+.kv-badge {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--accent-wash);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  cursor: help;
+}
+
+/* ---- sampling controls --------------------------------------------------- */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.control-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.control-value {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* What the setting does, in plain words, under every control. */
+.control-hint {
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+.seed-input {
+  max-width: 140px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+
+/* ---- disclosure ("What these settings do") ------------------------------- */
+
+.disclosure {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.disclosure summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  list-style: none;
+  cursor: pointer;
+}
+
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.disclosure[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.disclosure summary:hover {
+  color: var(--text);
+}
+
+.disclosure .preview {
+  padding-top: var(--space-4);
+}
+
+/* The summary already names it. */
+.disclosure .preview-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- probability preview (SVG) ------------------------------------------- */
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.preview figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preview-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.preview-caption,
+.preview-note {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.preview svg {
+  display: block;
+  overflow: visible;
+}
+
+.preview-hit {
+  fill: transparent;
+}
+
+.preview-hit.is-hover {
+  fill: var(--hover);
+}
+
+.preview-label {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: var(--text-muted);
+}
+
+.preview-row.is-cut .preview-label {
+  fill: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.preview-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.preview-bar {
+  fill: var(--accent);
+}
+
+.preview-value {
+  font-size: 11px;
+  fill: var(--text);
+}
+
+.preview-divider line {
+  stroke: var(--border-strong);
+  stroke-dasharray: 3 3;
+}
+
+.preview-divider text {
+  font-size: 10.5px;
+  fill: var(--text-faint);
+}
+
+/* ---- token stream: the output reads as prose on the page ----------------- */
+
+.stream {
+  position: relative;
+  outline: none;
+}
+
+.stream:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 8px;
+  border-radius: 4px;
+}
+
+/* The output is the product: it gets the largest text on the page after the title. */
+.stream-text {
+  max-width: 62ch;
+  font-size: var(--fs-lg);
+  line-height: 1.65;
+  letter-spacing: -0.005em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.stream-prompt {
+  color: var(--text-muted);
+}
+
+/* Tokens arrive in the accent and settle into the text colour. With heat on,
+   each one is tinted by its probability; the token being inspected is ringed. */
+.tok {
+  padding: 1px 0;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  cursor: default;
+  animation: tok-arrive 700ms ease-out;
+}
+
+@keyframes tok-arrive {
+  from {
+    opacity: 0;
+    color: var(--accent);
+  }
+
+  25% {
+    opacity: 1;
+    color: var(--accent);
+  }
+}
+
+.tok.is-active {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+/* Without heat, the inspected token still needs to stand out from its neighbours. */
+.stream:not(.heat-on) .tok.is-active {
+  background: var(--accent-wash);
+}
+
+/* Heat: five steps of one hue (tokens.css), faint for unlikely picks, strong for sure ones. */
+.heat-on .tok.heat-0,
+.heat-swatch.heat-0 {
+  background-color: var(--heat-0);
+}
+
+.heat-on .tok.heat-1,
+.heat-swatch.heat-1 {
+  background-color: var(--heat-1);
+}
+
+.heat-on .tok.heat-2,
+.heat-swatch.heat-2 {
+  background-color: var(--heat-2);
+}
+
+.heat-on .tok.heat-3,
+.heat-swatch.heat-3 {
+  background-color: var(--heat-3);
+}
+
+.heat-on .tok.heat-4,
+.heat-swatch.heat-4 {
+  background-color: var(--heat-4);
+}
+
+.heat-on .tok.heat-3,
+.heat-on .tok.heat-4 {
+  color: var(--heat-ink-strong);
+}
+
+.caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 1.1em;
+  margin-left: 1px;
+  vertical-align: -0.18em;
+  background: var(--accent);
+  animation: blink 1s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.heat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.heat-legend ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.heat-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The hairline keeps the faintest step visible against the page. */
+.heat-swatch {
+  width: 20px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+/* ---- popover ------------------------------------------------------------- */
+
+.popover {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
+}
+
+.popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.popover-meta {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.piece {
+  padding: 0 4px;
+  background: var(--hover);
+  font-size: var(--fs-xs);
+  white-space: pre;
+}
+
+.topk {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topk li {
+  display: grid;
+  grid-template-columns: 92px 1fr 44px;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.topk li .piece {
+  justify-self: start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topk-bar {
+  height: 8px;
+}
+
+.topk-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--border-strong);
+}
+
+.topk li.is-chosen {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.topk li.is-chosen .topk-bar span {
+  background: var(--accent);
+}
+
+.topk-p {
+  text-align: right;
+}
+
+.popover-note {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}

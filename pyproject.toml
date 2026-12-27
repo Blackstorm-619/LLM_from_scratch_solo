@@ -1,0 +1,104 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-from-scratch"
+version = "0.1.0"
+description = "A GPT-2 style LLM built from scratch following Sebastian Raschka's 'Build a Large Language Model (From Scratch)', with a FastAPI backend and web demo."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["NOTICE"]
+authors = [{ name = "Annant" }]
+# Core runtime: model, tokenizer, weight download/loading, inference.
+# Compatible-release pins (~=) allow patch/minor bug fixes but not breaking majors.
+dependencies = [
+    "torch~=2.16",
+    "tiktoken~=0.14",
+    "numpy~=2.4",
+    "safetensors~=0.8",
+    "requests~=2.34",
+    "tqdm~=4.70",
+]
+
+[project.optional-dependencies]
+# FastAPI inference server (M3).
+api = [
+    "fastapi~=0.168",
+    "uvicorn[standard]~=0.58",
+    "pydantic~=2.14",
+    "pydantic-settings~=2.16",
+]
+# Training scripts (classification / instruction fine-tuning).
+train = [
+    "pandas~=3.1",
+    "matplotlib~=3.11",
+]
+# Running the chapter notebooks.
+notebooks = [
+    "llm-from-scratch[train]",
+    "jupyterlab~=4.7",
+    "ipykernel~=7.4",
+]
+# Lint, type-check and test tooling.
+dev = [
+    "llm-from-scratch[api,train]",
+    "pytest~=9.2",
+    "httpx~=0.29",
+    "ruff~=0.17",
+    "mypy~=2.5",
+    "pandas-stubs~=3.1",
+    "types-tqdm~=4.70",
+]
+
+[tool.setuptools.packages.find]
+include = ["llm*", "api*"]
+
+# ---------------------------------------------------------------------------
+# Ruff (lint + import sorting)
+# ---------------------------------------------------------------------------
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+# The numbered chapter folders are the original learning record; they are
+# migrated into the typed `llm/` package in M1 and linted from then on.
+extend-exclude = ["0[1-7]_*"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "N",        # pep8-naming
+    "SIM",      # simplify
+    "RUF",      # ruff-specific
+]
+ignore = [
+    "N812",     # `import torch.nn.functional as F` is idiomatic PyTorch
+]
+
+# ---------------------------------------------------------------------------
+# Mypy
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["llm", "api", "tests", "scripts"]
+warn_unused_configs = true
+# torch leaves a few core methods (e.g. Tensor.backward) unannotated.
+untyped_calls_exclude = ["torch"]
+
+# ---------------------------------------------------------------------------
+# Pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Import `llm` and `api` from this checkout even if the installed package is stale.
+pythonpath = ["."]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: needs downloaded weights or long-running training (deselect with -m 'not slow')",
+]
