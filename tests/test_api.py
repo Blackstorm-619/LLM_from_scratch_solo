@@ -16,7 +16,7 @@ from api.inference import PlainTextEncoder, token_events
 from api.main import create_app
 from api.registry import LoadedModel, ModelRegistry
 from api.settings import Settings
-from api.streaming import start_background_stream
+from api.streaming import BackgroundStream
 from llm.classification import SPAM_LABELS
 from llm.config import GPTConfig
 from llm.model import GPTModel
@@ -371,13 +371,15 @@ def test_background_stream_stops_early_and_releases() -> None:
             yield event.id
 
     async def consume_two() -> list[int]:
-        stream = start_background_stream(make_iter, on_exit=lock.release)
+        stream = BackgroundStream(make_iter, on_exit=lock.release)
         got = []
-        async for item in stream:
-            got.append(item)
-            if len(got) == 2:
-                break
-        await stream.aclose()
+        try:
+            async for item in stream:
+                got.append(item)
+                if len(got) == 2:
+                    break
+        finally:
+            stream.stop()
         return got
 
     got = asyncio.run(consume_two())
@@ -396,7 +398,7 @@ def test_background_stream_propagates_errors() -> None:
 
     async def consume() -> list[int]:
         got = []
-        async for item in start_background_stream(boom, on_exit=released.set):
+        async for item in BackgroundStream(boom, on_exit=released.set):
             got.append(item)
         return got
 
@@ -511,3 +513,97 @@ def test_prompt_longer_than_context_rejected(
 ) -> None:
     body = assert_error(client.post(path, json=payload), 422, "prompt_too_long")
     assert "context is" in body["error"]["message"]
+
+
+def test_stream_stopped_before_first_item_releases_quickly() -> None:
+    """A client that disconnects before reading anything must not keep the model busy."""
+    import time
+
+    released = threading.Event()
+
+    def slow() -> Iterator[int]:
+        for i in range(100):  # would take ~5 s if not stopped
+            time.sleep(0.05)
+            yield i
+
+    async def scenario() -> None:
+        stream = BackgroundStream(slow, on_exit=released.set)
+        stream.stop()  # body() closed at its first yield; never iterated
+
+    asyncio.run(scenario())
+    assert released.wait(timeout=1), "worker kept running after stop()"
+
+
+def test_disconnect_after_start_event_frees_model(
+    registry: ModelRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A client that hangs up right after the start event must not keep the model busy.
+
+    Driven at the ASGI level so the server sees a real ``http.disconnect``. The fake
+    generator would take ~10 s to finish, so a released lock proves it was stopped.
+    """
+    import time
+
+    from api.inference import Candidate, TokenEvent
+
+    def slow_events(*args: Any, **kwargs: Any) -> Iterator[TokenEvent]:
+        for i in range(200):
+            time.sleep(0.05)
+            yield TokenEvent(id=i, text="x", p=1.0, top=(Candidate(id=i, piece="x", p=1.0),))
+
+    monkeypatch.setattr("api.main.token_events", slow_events)
+    app = create_app(Settings(), registry=registry)
+    handle = registry.get("base")
+    payload = json.dumps({"prompt": "Hi", "max_new_tokens": 200}).encode()
+
+    async def scenario() -> None:
+        got_start = asyncio.Event()
+        request_sent = False
+
+        async def receive() -> dict[str, Any]:
+            nonlocal request_sent
+            if not request_sent:
+                request_sent = True
+                return {"type": "http.request", "body": payload, "more_body": False}
+            await got_start.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.body" and b"event: start" in message.get(
+                "body", b""
+            ):
+                got_start.set()
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/generate/stream",
+            "raw_path": b"/api/generate/stream",
+            "root_path": "",
+            "query_string": b"",
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(payload)).encode()),
+            ],
+            "client": ("test", 1),
+            "server": ("test", 80),
+        }
+        await asyncio.wait_for(app(scope, receive, send), timeout=5)  # type: ignore[arg-type]
+        assert got_start.is_set()
+
+    asyncio.run(scenario())
+    assert handle.lock.acquire(timeout=1), "model lock still held after client disconnect"
+    handle.lock.release()
+
+
+@pytest.mark.parametrize(("extra", "status"), [(0, 200), (1, 422)])
+def test_prompt_length_boundary(client: TestClient, extra: int, status: int) -> None:
+    # "Hi" + " x" * n encodes to exactly 1 + n tokens with the GPT-2 BPE.
+    n = TINY_CFG.context_length - 1 + extra
+    prompt = "Hi" + " x" * n
+    assert len(PlainTextEncoder().encode(prompt)) == TINY_CFG.context_length + extra
+    response = client.post("/api/generate/stream", json={"prompt": prompt, "max_new_tokens": 1})
+    assert response.status_code == status, response.text

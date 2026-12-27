@@ -55,7 +55,7 @@ from api.schemas import (
     TokenOut,
 )
 from api.settings import Settings
-from api.streaming import start_background_stream
+from api.streaming import BackgroundStream
 from llm.classification import SPAM_LABELS
 from llm.model import count_parameters
 
@@ -221,7 +221,7 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
         if not await acquire(handle.lock, settings.lock_timeout_s):
             raise ModelBusyError(handle.role)
         try:
-            events = start_background_stream(
+            events = BackgroundStream(
                 lambda: token_events(
                     handle.model,
                     encoder,
@@ -239,29 +239,34 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
             raise
 
         async def body() -> AsyncIterator[str]:
-            yield _sse("start", {"model": handle.role, "prompt_tokens": len(prompt_ids)})
-            start = time.perf_counter()
-            count = 0
+            # The outer finally covers every exit, including a disconnect at the very
+            # first yield, so an abandoned stream stops decoding and frees the model.
             try:
-                async for event in events:
-                    count += 1
-                    yield _sse("token", _token_payload(event))
-            except Exception:
-                logger.exception("Generation failed")
-                yield _sse("error", {"code": "generation_failed", "message": "Generation failed"})
-                return
+                yield _sse("start", {"model": handle.role, "prompt_tokens": len(prompt_ids)})
+                start = time.perf_counter()
+                count = 0
+                try:
+                    async for event in events:
+                        count += 1
+                        yield _sse("token", _token_payload(event))
+                except Exception:
+                    logger.exception("Generation failed")
+                    yield _sse(
+                        "error", {"code": "generation_failed", "message": "Generation failed"}
+                    )
+                    return
+                elapsed = time.perf_counter() - start
+                yield _sse(
+                    "done",
+                    {
+                        "tokens": count,
+                        "finish_reason": "length" if count >= max_new_tokens else "eos",
+                        "elapsed_ms": round(elapsed * 1000, 1),
+                        "tokens_per_s": round(count / elapsed, 2) if elapsed > 0 else None,
+                    },
+                )
             finally:
-                await events.aclose()  # on disconnect: tell the worker to stop now
-            elapsed = time.perf_counter() - start
-            yield _sse(
-                "done",
-                {
-                    "tokens": count,
-                    "finish_reason": "length" if count >= max_new_tokens else "eos",
-                    "elapsed_ms": round(elapsed * 1000, 1),
-                    "tokens_per_s": round(count / elapsed, 2) if elapsed > 0 else None,
-                },
-            )
+                events.stop()
 
         return StreamingResponse(
             body(),
