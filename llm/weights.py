@@ -2,18 +2,41 @@
 
 ``params`` uses the nested layout produced by the book's ``load_gpt2_params_from_tf_ckpt``:
 top-level ``wte``/``wpe``/``g``/``b`` plus ``blocks[i]["attn"|"mlp"|"ln_1"|"ln_2"]``.
+
+Instead of the TensorFlow checkpoints (which need a ~500 MB ``tensorflow`` install just
+to read them), weights are downloaded as ``model.safetensors`` from the
+``openai-community`` Hugging Face repos — the approach of the book's bonus material
+``ch05/02_alternative_weight_loading`` — and converted to the same nested layout.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
+from safetensors.numpy import load_file
 from torch import nn
 
+from llm.config import GPT2Size, gpt2_config
+from llm.download import download_file, remote_file_info
 from llm.model import GPTModel, TransformerBlock
+
+#: Hugging Face repo for each GPT-2 size.
+GPT2_HF_REPOS: dict[GPT2Size, str] = {
+    "124M": "openai-community/gpt2",
+    "355M": "openai-community/gpt2-medium",
+    "774M": "openai-community/gpt2-large",
+    "1558M": "openai-community/gpt2-xl",
+}
+DEFAULT_MODELS_DIR = Path("checkpoints") / "gpt2"
+
+_HF_BLOCK_KEY = re.compile(r"^h\.(\d+)\.(attn|mlp|ln_1|ln_2)\.(?:(\w+)\.)?(weight|bias)$")
+_HF_SUFFIX = {"weight": "w", "bias": "b"}
+_HF_LN_SUFFIX = {"weight": "g", "bias": "b"}
 
 
 def assign(left: torch.Tensor, right: torch.Tensor | np.ndarray, name: str = "") -> nn.Parameter:
@@ -98,3 +121,91 @@ def load_weights_into_gpt(gpt: GPTModel, params: Mapping[str, Any]) -> None:
     gpt.final_norm.shift = assign(gpt.final_norm.shift, params["b"], "ln_f.b")
     # GPT-2 ties the output head to the token embedding.
     gpt.out_head.weight = assign(gpt.out_head.weight, params["wte"], "wte (out_head)")
+
+
+def hf_to_gpt2_params(state: Mapping[str, np.ndarray]) -> dict[str, Any]:
+    """Convert a Hugging Face GPT-2 state dict to the book's nested ``params`` layout.
+
+    HF stores GPT-2's ``Conv1D`` weights as ``(in, out)``, the same orientation as the
+    original TensorFlow checkpoints, so :func:`load_weights_into_gpt` applies unchanged.
+    The non-learnable ``attn.bias``/``attn.masked_bias`` buffers are skipped. Keys may
+    carry a ``transformer.`` prefix (``GPT2LMHeadModel`` exports).
+
+    Raises:
+        ValueError: If a required tensor is missing or a key is not recognised.
+    """
+    params: dict[str, Any] = {}
+    blocks: dict[int, dict[str, Any]] = {}
+    top_level = {"wte.weight": "wte", "wpe.weight": "wpe", "ln_f.weight": "g", "ln_f.bias": "b"}
+
+    for raw_key, value in state.items():
+        key = raw_key.removeprefix("transformer.")
+        if key in top_level:
+            params[top_level[key]] = value
+            continue
+        if key == "lm_head.weight" or key.endswith((".attn.bias", ".attn.masked_bias")):
+            continue  # tied head / causal-mask buffers
+        match = _HF_BLOCK_KEY.match(key)
+        if match is None:
+            raise ValueError(f"Unrecognised GPT-2 weight: {raw_key!r}")
+        layer, module, sub, kind = match.groups()
+        block = blocks.setdefault(int(layer), {})
+        if module in ("ln_1", "ln_2"):
+            block.setdefault(module, {})[_HF_LN_SUFFIX[kind]] = value
+        else:
+            block.setdefault(module, {}).setdefault(sub, {})[_HF_SUFFIX[kind]] = value
+
+    missing = {"wte", "wpe", "g", "b"} - set(params)
+    if missing or not blocks:
+        raise ValueError(f"Incomplete GPT-2 state dict; missing {sorted(missing) or 'blocks'}")
+    if sorted(blocks) != list(range(len(blocks))):
+        raise ValueError(f"Non-contiguous layer indices: {sorted(blocks)}")
+    params["blocks"] = [blocks[i] for i in range(len(blocks))]
+    return params
+
+
+def download_gpt2_safetensors(
+    size: GPT2Size = "124M", models_dir: str | Path = DEFAULT_MODELS_DIR
+) -> Path:
+    """Download (or reuse) ``model.safetensors`` for a GPT-2 size, verified by SHA-256.
+
+    The file is stored at ``<models_dir>/<size>/model.safetensors``.
+
+    Raises:
+        ValueError: For an unknown size.
+        llm.download.DownloadError: If the download fails or does not verify.
+    """
+    if size not in GPT2_HF_REPOS:
+        raise ValueError(f"Unknown GPT-2 size {size!r}; expected one of {tuple(GPT2_HF_REPOS)}")
+    url = f"https://huggingface.co/{GPT2_HF_REPOS[size]}/resolve/main/model.safetensors"
+    dest = Path(models_dir) / size / "model.safetensors"
+    info = remote_file_info(url)
+    return download_file(url, dest, expected_size=info.size, expected_sha256=info.sha256)
+
+
+def load_gpt2(
+    size: GPT2Size = "124M",
+    *,
+    models_dir: str | Path = DEFAULT_MODELS_DIR,
+    context_length: int = 1024,
+    drop_rate: float = 0.0,
+    device: torch.device | str = "cpu",
+    weights_path: str | Path | None = None,
+) -> GPTModel:
+    """Build a :class:`GPTModel` with OpenAI's pretrained GPT-2 weights.
+
+    Args:
+        size: GPT-2 size.
+        models_dir: Where weights are cached (downloaded on first use).
+        context_length: Context window (at most 1024).
+        drop_rate: Dropout for fine-tuning; 0.0 for inference.
+        device: Device to place the model on.
+        weights_path: Use this ``.safetensors`` file instead of downloading.
+
+    Returns:
+        The model in eval mode.
+    """
+    path = Path(weights_path) if weights_path else download_gpt2_safetensors(size, models_dir)
+    model = GPTModel(gpt2_config(size, context_length=context_length, drop_rate=drop_rate))
+    load_weights_into_gpt(model, hf_to_gpt2_params(load_file(str(path))))
+    return model.to(device).eval()

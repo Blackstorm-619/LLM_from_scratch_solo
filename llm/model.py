@@ -140,12 +140,17 @@ class GPTModel(nn.Module):
         logits: torch.Tensor = self.out_head(self.final_norm(x))
         return logits
 
+    def get_block(self, index: int) -> TransformerBlock:
+        """Return transformer block ``index`` (typed accessor for ``trf_blocks[index]``)."""
+        block = self.trf_blocks[index]
+        assert isinstance(block, TransformerBlock)
+        return block
+
     def reset_kv_cache(self) -> None:
         """Clear the KV cache of every attention layer."""
         self.current_pos = 0
-        for block in self.trf_blocks:
-            assert isinstance(block, TransformerBlock)
-            block.att.reset_cache()
+        for i in range(len(self.trf_blocks)):
+            self.get_block(i).att.reset_cache()
 
 
 def count_parameters(model: nn.Module, *, exclude_output_head: bool = False) -> int:
