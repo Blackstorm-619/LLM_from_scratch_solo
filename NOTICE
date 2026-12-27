@@ -1,0 +1,19 @@
+llm-from-scratch
+Copyright 2026 Annant
+
+This project is an implementation written while working through
+"Build a Large Language Model (From Scratch)" by Sebastian Raschka
+(Manning, 2024). Book: https://www.manning.com/books/build-a-large-language-model-from-scratch
+
+Portions of this project are derived from the book's companion code,
+Copyright (c) Sebastian Raschka, licensed under the Apache License 2.0:
+    https://github.com/rasbt/LLMs-from-scratch
+In particular, 05_training/gpt_download.py is taken from that repository.
+
+Pretrained GPT-2 weights are released by OpenAI under the MIT License:
+    https://github.com/openai/gpt-2
+
+Third-party datasets (downloaded or bundled for fine-tuning):
+  - SMS Spam Collection v.1 (Almeida & Gómez Hidalgo), UCI Machine Learning
+    Repository, CC BY 4.0: https://archive.ics.uci.edu/dataset/228/sms+spam+collection
+  - instruction-data.json from the book's companion repository (Apache 2.0).
