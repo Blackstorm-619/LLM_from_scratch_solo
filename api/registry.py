@@ -96,7 +96,7 @@ def _read_eval_sidecar(checkpoint: Path) -> dict[str, Any]:
         return {}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):  # ValueError covers bad JSON and non-UTF-8 bytes
         logger.warning("Ignoring unreadable eval sidecar %s", path)
         return {}
     if not isinstance(data, dict):

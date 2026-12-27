@@ -114,7 +114,9 @@ def main(argv: list[str]) -> int:
         "pending": pending,
     }
     already_reviewed = not files or new_state["fingerprint"] == state.get("fingerprint")
-    if already_reviewed or pending or payload.get("stop_hook_active"):
+    if payload.get("stop_hook_active") and not pending:
+        return 0  # continuation caused by something else: don't mark anything reviewed
+    if already_reviewed or pending:
         # Nothing new, or a review was already requested for this prompt: record the
         # current state (including review follow-up fixes) as reviewed.
         if new_state != state:

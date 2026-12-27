@@ -647,6 +647,24 @@ def test_eval_sidecar_merged_into_metadata(tmp_path: Any) -> None:
     merged = _with_eval({"task": "instruct"}, _read_eval_sidecar(ckpt))
     assert merged == {"task": "instruct", "eval": {"ollama_score": 50.27}}
 
-    for bad in ("not json", "[1, 2]"):
-        eval_sidecar_path(ckpt).write_text(bad, encoding="utf-8")
+    for bad in (b"not json", b"[1, 2]", b"\xff\xfe{"):
+        eval_sidecar_path(ckpt).write_bytes(bad)
         assert _read_eval_sidecar(ckpt) == {}
+
+
+def test_loaded_checkpoint_exposes_eval_sidecar(tmp_path: Any) -> None:
+    """End to end through the real loader: checkpoint + sidecar -> metadata.eval."""
+    from pathlib import Path
+
+    from api.registry import _load_finetuned, eval_sidecar_path
+    from llm.checkpoint import save_checkpoint
+
+    ckpt = Path(tmp_path) / "sft.pt"
+    save_checkpoint(ckpt, _tiny(), kind="instruct", metadata={"task": "instruct"})
+    before = ckpt.read_bytes()
+    eval_sidecar_path(ckpt).write_text('{"ollama_score": 50.27}', encoding="utf-8")
+
+    loaded = _load_finetuned("instruct", ckpt, "instruct", torch.device("cpu"))
+
+    assert loaded.metadata == {"task": "instruct", "eval": {"ollama_score": 50.27}}
+    assert ckpt.read_bytes() == before  # the checkpoint itself is never modified
