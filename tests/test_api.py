@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from collections.abc import Iterator
 from typing import Any
 
@@ -517,8 +518,6 @@ def test_prompt_longer_than_context_rejected(
 
 def test_stream_stopped_before_first_item_releases_quickly() -> None:
     """A client that disconnects before reading anything must not keep the model busy."""
-    import time
-
     released = threading.Event()
 
     def slow() -> Iterator[int]:
@@ -542,8 +541,6 @@ def test_disconnect_after_start_event_frees_model(
     Driven at the ASGI level so the server sees a real ``http.disconnect``. The fake
     generator would take ~10 s to finish, so a released lock proves it was stopped.
     """
-    import time
-
     from api.inference import Candidate, TokenEvent
 
     def slow_events(*args: Any, **kwargs: Any) -> Iterator[TokenEvent]:
@@ -607,3 +604,28 @@ def test_prompt_length_boundary(client: TestClient, extra: int, status: int) -> 
     assert len(PlainTextEncoder().encode(prompt)) == TINY_CFG.context_length + extra
     response = client.post("/api/generate/stream", json={"prompt": prompt, "max_new_tokens": 1})
     assert response.status_code == status, response.text
+
+
+def test_response_stops_stream_even_if_body_never_iterated() -> None:
+    """Disconnect before the body starts: the response's own finally must stop the worker."""
+    from api.main import _StoppableStreamingResponse
+
+    stopped = threading.Event()
+
+    async def body() -> Any:
+        yield "never sent"
+
+    async def scenario() -> None:
+        response = _StoppableStreamingResponse(body(), on_close=stopped.set)
+
+        async def receive() -> dict[str, Any]:
+            return {"type": "http.disconnect"}
+
+        async def send(message: dict[str, Any]) -> None:
+            raise OSError("client gone")  # fails at http.response.start
+
+        with pytest.raises(OSError):
+            await response({"type": "http", "asgi": {"version": "3.0"}}, receive, send)  # type: ignore[arg-type]
+
+    asyncio.run(scenario())
+    assert stopped.is_set()

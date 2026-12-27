@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import Receive, Scope, Send
 
 from api.inference import (
     PlainTextEncoder,
@@ -65,6 +66,27 @@ ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     422: {"model": ErrorResponse, "description": "Invalid request"},
     503: {"model": ErrorResponse, "description": "Model not loaded or busy"},
 }
+
+
+class _StoppableStreamingResponse(StreamingResponse):
+    """A StreamingResponse that runs ``on_close`` however the response ends.
+
+    The body generator's own ``finally`` only runs once Starlette starts iterating
+    it. A client that disconnects before then would otherwise leave the worker
+    decoding and holding the model lock.
+    """
+
+    def __init__(
+        self, content: AsyncIterator[str], on_close: Callable[[], None], **kwargs: Any
+    ) -> None:
+        super().__init__(content, **kwargs)
+        self._on_close = on_close
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._on_close()
 
 
 class PromptTooLongError(Exception):
@@ -268,8 +290,9 @@ def create_app(settings: Settings | None = None, registry: ModelRegistry | None 
             finally:
                 events.stop()
 
-        return StreamingResponse(
+        return _StoppableStreamingResponse(
             body(),
+            on_close=events.stop,
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
