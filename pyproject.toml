@@ -53,7 +53,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["llm*"]
+include = ["llm*", "api*"]
 
 # ---------------------------------------------------------------------------
 # Ruff (lint + import sorting)
@@ -86,7 +86,7 @@ ignore = [
 [tool.mypy]
 python_version = "3.11"
 strict = true
-files = ["llm", "tests", "scripts"]
+files = ["llm", "api", "tests", "scripts"]
 warn_unused_configs = true
 # torch leaves a few core methods (e.g. Tensor.backward) unannotated.
 untyped_calls_exclude = ["torch"]

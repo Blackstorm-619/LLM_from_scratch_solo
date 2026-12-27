@@ -1,0 +1,485 @@
+"""API tests against tiny, randomly initialised models injected into the registry."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+import torch
+from fastapi.testclient import TestClient
+
+from api.inference import PlainTextEncoder, token_events
+from api.main import create_app
+from api.registry import LoadedModel, ModelRegistry
+from api.settings import Settings
+from api.streaming import start_background_stream
+from llm.classification import SPAM_LABELS
+from llm.config import GPTConfig
+from llm.model import GPTModel
+
+ORIGIN = "http://localhost:5173"
+TINY_CFG = GPTConfig(
+    context_length=16, emb_dim=32, n_heads=4, n_layers=2, drop_rate=0.0, qkv_bias=True
+)
+
+
+def _tiny(seed: int = 0) -> GPTModel:
+    torch.manual_seed(seed)
+    return GPTModel(TINY_CFG).eval()
+
+
+def _tiny_classifier() -> GPTModel:
+    model = _tiny(1)
+    model.out_head = torch.nn.Linear(TINY_CFG.emb_dim, 2)
+    return model.eval()
+
+
+def _registry(roles: tuple[str, ...] = ("base", "instruct", "classifier")) -> ModelRegistry:
+    reg = ModelRegistry(device=torch.device("cpu"))
+    if "base" in roles:
+        reg.models["base"] = LoadedModel(role="base", model=_tiny())
+    if "instruct" in roles:
+        reg.models["instruct"] = LoadedModel(
+            role="instruct", model=_tiny(2), metadata={"final_losses": {"val": 0.6}}
+        )
+    if "classifier" in roles:
+        reg.models["classifier"] = LoadedModel(
+            role="classifier",
+            model=_tiny_classifier(),
+            max_length=8,
+            labels=SPAM_LABELS,
+            metadata={"metrics": {"test_acc": 0.95}, "tensor": torch.zeros(1)},
+        )
+    for role in ("base", "instruct", "classifier"):
+        if role not in roles:
+            reg.errors[role] = "weights or checkpoint file not found"
+    return reg
+
+
+@pytest.fixture
+def registry() -> ModelRegistry:
+    return _registry()
+
+
+@pytest.fixture
+def client(registry: ModelRegistry) -> Iterator[TestClient]:
+    app = create_app(Settings(lock_timeout_s=0.2, allowed_origins=[ORIGIN]), registry=registry)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def parse_sse(text: str) -> list[tuple[str, dict[str, Any]]]:
+    events = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def assert_error(response: Any, status: int, code: str) -> dict[str, Any]:
+    assert response.status_code == status, response.text
+    body: dict[str, Any] = response.json()
+    assert set(body) == {"error"}
+    assert body["error"]["code"] == code
+    assert body["error"]["message"]
+    return body
+
+
+# -- health / models ---------------------------------------------------------
+
+
+def test_health_ok(client: TestClient) -> None:
+    body = client.get("/api/health").json()
+    assert body == {
+        "status": "ok",
+        "models_loaded": ["base", "instruct", "classifier"],
+        "device": "cpu",
+    }
+
+
+def test_health_degraded_and_models_report_missing() -> None:
+    app = create_app(Settings(), registry=_registry(("base",)))
+    with TestClient(app) as client:
+        assert client.get("/api/health").json()["status"] == "degraded"
+        models = {m["name"]: m for m in client.get("/api/models").json()}
+    assert models["base"]["loaded"] is True
+    assert models["base"]["parameters"] > 0
+    assert models["instruct"]["loaded"] is False
+    assert models["instruct"]["error"] == "weights or checkpoint file not found"
+
+
+def test_models_metadata_is_json_safe(client: TestClient) -> None:
+    models = {m["name"]: m for m in client.get("/api/models").json()}
+    assert models["classifier"]["metadata"] == {"metrics": {"test_acc": 0.95}}
+    assert models["classifier"]["context_length"] == TINY_CFG.context_length
+
+
+# -- tokenize ----------------------------------------------------------------
+
+
+def test_tokenize_matches_tiktoken(client: TestClient) -> None:
+    body = client.post("/api/tokenize", json={"text": "Hello world"}).json()
+    assert body == {
+        "tokens": [{"id": 15496, "piece": "Hello"}, {"id": 995, "piece": " world"}],
+        "count": 2,
+    }
+
+
+def test_tokenize_treats_special_token_text_literally(client: TestClient) -> None:
+    response = client.post("/api/tokenize", json={"text": "a<|endoftext|>b"})
+    assert response.status_code == 200
+    ids = [t["id"] for t in response.json()["tokens"]]
+    assert 50256 not in ids
+    assert "".join(t["piece"] for t in response.json()["tokens"]) == "a<|endoftext|>b"
+
+
+@pytest.mark.parametrize("payload", [{"text": ""}, {"text": "x" * 2001}, {}, {"text": 5}])
+def test_tokenize_validation(client: TestClient, payload: dict[str, Any]) -> None:
+    body = assert_error(client.post("/api/tokenize", json=payload), 422, "validation_error")
+    assert body["error"]["details"]
+
+
+def test_unknown_fields_rejected(client: TestClient) -> None:
+    assert_error(
+        client.post("/api/tokenize", json={"text": "hi", "extra": 1}), 422, "validation_error"
+    )
+
+
+def test_body_size_limit() -> None:
+    app = create_app(Settings(max_body_bytes=100), registry=_registry())
+    with TestClient(app) as client:
+        response = client.post("/api/tokenize", json={"text": "x" * 500})
+    assert_error(response, 413, "payload_too_large")
+
+
+def test_not_found_uses_error_shape(client: TestClient) -> None:
+    assert_error(client.get("/api/nope"), 404, "not_found")
+
+
+# -- generate ----------------------------------------------------------------
+
+
+def _stream(client: TestClient, path: str, payload: dict[str, Any]) -> list[tuple[str, Any]]:
+    response = client.post(path, json=payload)
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"].startswith("text/event-stream")
+    return parse_sse(response.text)
+
+
+def test_generate_stream_events(client: TestClient) -> None:
+    events = _stream(
+        client, "/api/generate/stream", {"prompt": "Every effort moves", "max_new_tokens": 6}
+    )
+    kinds = [kind for kind, _ in events]
+    assert kinds[0] == "start" and kinds[-1] == "done"
+    assert events[0][1] == {"model": "base", "prompt_tokens": 3}
+    tokens = [data for kind, data in events if kind == "token"]
+    assert 1 <= len(tokens) <= 6
+    for token in tokens:
+        assert 0.0 <= token["p"] <= 1.0
+        assert len(token["top5"]) == 5
+        assert token["top5"][0]["p"] >= token["top5"][-1]["p"]
+    done = events[-1][1]
+    assert done["tokens"] == len(tokens)
+    assert done["finish_reason"] in {"eos", "length"}
+
+
+def test_generate_seed_is_reproducible(client: TestClient) -> None:
+    payload = {"prompt": "Hello", "max_new_tokens": 8, "temperature": 1.5, "top_k": 50, "seed": 7}
+
+    def ids() -> list[int]:
+        events = _stream(client, "/api/generate/stream", payload)
+        return [data["id"] for kind, data in events if kind == "token"]
+
+    assert ids() == ids()
+
+
+def test_generate_greedy_matches_library(client: TestClient, registry: ModelRegistry) -> None:
+    from llm.generation import generate
+
+    events = _stream(
+        client,
+        "/api/generate/stream",
+        {"prompt": "Hello", "max_new_tokens": 5, "temperature": 0.0, "top_k": None},
+    )
+    streamed = [data["id"] for kind, data in events if kind == "token"]
+    expected = generate(
+        registry.get("base").model,
+        torch.tensor([[15496]]),
+        max_new_tokens=5,
+        context_size=TINY_CFG.context_length,
+        eos_id=50256,
+    )[0, 1:].tolist()
+    assert streamed == expected
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"temperature": 2.5},
+        {"temperature": -0.1},
+        {"top_k": 0},
+        {"top_k": 1.5},
+        {"max_new_tokens": 0},
+        {"max_new_tokens": 201},
+        {"max_new_tokens": True},
+        {"seed": -1},
+        {"prompt": "   "},
+    ],
+)
+def test_generate_validation(client: TestClient, patch: dict[str, Any]) -> None:
+    payload = {"prompt": "Hi", **patch}
+    assert_error(client.post("/api/generate/stream", json=payload), 422, "validation_error")
+
+
+def test_generate_model_unavailable() -> None:
+    app = create_app(Settings(), registry=_registry(("classifier",)))
+    with TestClient(app) as client:
+        response = client.post("/api/generate/stream", json={"prompt": "Hi"})
+    assert_error(response, 503, "model_unavailable")
+
+
+def test_busy_model_returns_503(client: TestClient, registry: ModelRegistry) -> None:
+    lock = registry.get("base").lock
+    lock.acquire()
+    try:
+        response = client.post("/api/generate/stream", json={"prompt": "Hi"})
+    finally:
+        lock.release()
+    assert_error(response, 503, "model_busy")
+    assert response.headers["retry-after"] == "5"
+
+
+def test_lock_released_after_stream(client: TestClient, registry: ModelRegistry) -> None:
+    for _ in range(2):
+        _stream(client, "/api/generate/stream", {"prompt": "Hi", "max_new_tokens": 3})
+    lock = registry.get("base").lock
+    assert lock.acquire(timeout=2)
+    lock.release()
+    assert registry.get("base").model.current_pos == 0
+
+
+# -- instruct ----------------------------------------------------------------
+
+
+def test_instruct(client: TestClient) -> None:
+    response = client.post(
+        "/api/instruct", json={"instruction": "Name a color.", "max_new_tokens": 4}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["prompt"].endswith("### Instruction:\nName a color.\n\n### Response:\n")
+    assert "### Input" not in body["prompt"]
+    assert 0 <= body["tokens"] <= 4
+    assert isinstance(body["response"], str)
+
+
+def test_instruct_includes_input_section(client: TestClient) -> None:
+    body = client.post(
+        "/api/instruct",
+        json={"instruction": "Translate.", "input": "Hola", "max_new_tokens": 1},
+    ).json()
+    assert "### Input:\nHola\n\n### Response:\n" in body["prompt"]
+
+
+def test_instruct_stream(client: TestClient) -> None:
+    events = _stream(client, "/api/instruct/stream", {"instruction": "Hi", "max_new_tokens": 3})
+    assert events[0][1]["model"] == "instruct"
+    assert events[-1][0] == "done"
+
+
+def test_instruct_validation(client: TestClient) -> None:
+    assert_error(client.post("/api/instruct", json={"instruction": " "}), 422, "validation_error")
+    assert_error(
+        client.post("/api/instruct", json={"instruction": "x", "max_new_tokens": 257}),
+        422,
+        "validation_error",
+    )
+
+
+# -- classify ----------------------------------------------------------------
+
+
+def test_classify(client: TestClient) -> None:
+    body = client.post("/api/classify", json={"text": "You won a free prize!"}).json()
+    assert body["label"] in SPAM_LABELS
+    assert set(body["probabilities"]) == set(SPAM_LABELS)
+    assert sum(body["probabilities"].values()) == pytest.approx(1.0, abs=1e-5)
+    assert body["confidence"] == max(body["probabilities"].values())
+
+
+def test_classify_accepts_special_token_text(client: TestClient) -> None:
+    response = client.post("/api/classify", json={"text": "<|endoftext|> win cash"})
+    assert response.status_code == 200, response.text
+
+
+def test_classify_busy(client: TestClient, registry: ModelRegistry) -> None:
+    lock = registry.get("classifier").lock
+    lock.acquire()
+    try:
+        response = client.post("/api/classify", json={"text": "hello"})
+    finally:
+        lock.release()
+    assert_error(response, 503, "model_busy")
+
+
+# -- CORS --------------------------------------------------------------------
+
+
+def test_cors_allows_configured_origin_only(client: TestClient) -> None:
+    preflight = {"Access-Control-Request-Method": "POST"}
+    ok = client.options("/api/tokenize", headers={"Origin": ORIGIN, **preflight})
+    assert ok.headers.get("access-control-allow-origin") == ORIGIN
+    bad = client.options("/api/tokenize", headers={"Origin": "http://evil.test", **preflight})
+    assert "access-control-allow-origin" not in bad.headers
+
+
+def test_settings_parse_comma_separated_origins(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_ALLOWED_ORIGINS", "http://a.test, http://b.test")
+    assert Settings().allowed_origins == ["http://a.test", "http://b.test"]
+
+
+# -- streaming internals -----------------------------------------------------
+
+
+def test_background_stream_stops_early_and_releases() -> None:
+    """A consumer that stops early makes the worker close the generator and run on_exit."""
+    model = _tiny()
+    lock = threading.Lock()
+    lock.acquire()
+    produced: list[int] = []
+
+    def make_iter() -> Iterator[int]:
+        for event in token_events(
+            model,
+            PlainTextEncoder(),
+            [15496],
+            max_new_tokens=12,
+            temperature=0.0,
+            top_k=None,
+            seed=None,
+            device=torch.device("cpu"),
+        ):
+            produced.append(event.id)
+            yield event.id
+
+    async def consume_two() -> list[int]:
+        stream = start_background_stream(make_iter, on_exit=lock.release)
+        got = []
+        async for item in stream:
+            got.append(item)
+            if len(got) == 2:
+                break
+        await stream.aclose()  # type: ignore[attr-defined]
+        return got
+
+    got = asyncio.run(consume_two())
+    assert len(got) == 2
+    assert lock.acquire(timeout=5), "worker never released the lock"
+    assert model.current_pos == 0, "KV cache was not reset"
+    assert len(produced) < 12
+
+
+def test_background_stream_propagates_errors() -> None:
+    released = threading.Event()
+
+    def boom() -> Iterator[int]:
+        yield 1
+        raise RuntimeError("boom")
+
+    async def consume() -> list[int]:
+        got = []
+        async for item in start_background_stream(boom, on_exit=released.set):
+            got.append(item)
+        return got
+
+    with pytest.raises(RuntimeError, match="boom"):
+        asyncio.run(consume())
+    assert released.wait(timeout=5)
+
+
+# -- review fixes ------------------------------------------------------------
+
+
+def test_cancelled_lock_wait_does_not_leak_the_lock() -> None:
+    """A request cancelled while waiting for a busy model must not take the lock later."""
+    from api.locking import acquire
+
+    lock = threading.Lock()
+    lock.acquire()  # another request is using the model
+
+    async def scenario() -> None:
+        waiter = asyncio.create_task(acquire(lock, timeout=5))
+        await asyncio.sleep(0.05)
+        waiter.cancel()  # client disconnected while waiting
+        with pytest.raises(asyncio.CancelledError):
+            await waiter
+        lock.release()  # first request finishes
+        await asyncio.sleep(0.1)
+
+    asyncio.run(scenario())
+    assert lock.acquire(blocking=False), "lock was leaked by the cancelled waiter"
+
+
+def test_run_with_lock_releases_when_caller_is_cancelled() -> None:
+    from api.locking import run_with_lock
+
+    lock = threading.Lock()
+    started, finish = threading.Event(), threading.Event()
+
+    def slow() -> int:
+        started.set()
+        finish.wait(5)
+        return 1
+
+    async def scenario() -> None:
+        task = asyncio.create_task(run_with_lock(lock, 1.0, slow))
+        await asyncio.to_thread(started.wait, 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        finish.set()
+
+    asyncio.run(scenario())
+    assert lock.acquire(timeout=5), "worker did not release the lock"
+
+
+def test_run_with_lock_busy() -> None:
+    from api.locking import run_with_lock
+    from api.registry import ModelBusyError
+
+    lock = threading.Lock()
+    lock.acquire()
+    with pytest.raises(ModelBusyError):
+        asyncio.run(run_with_lock(lock, 0.05, lambda: 1))
+
+
+@pytest.mark.parametrize("path", ["/api/generate/stream", "/api/instruct"])
+def test_tiny_positive_temperature_rejected(client: TestClient, path: str) -> None:
+    payload = {"prompt": "Hi", "instruction": "Hi", "temperature": 1e-40}
+    payload.pop("instruction" if path.startswith("/api/generate") else "prompt")
+    assert_error(client.post(path, json=payload), 422, "validation_error")
+
+
+def test_chunked_body_rejected(client: TestClient) -> None:
+    def chunks() -> Iterator[bytes]:
+        yield b'{"text": "hi"}'
+
+    response = client.post(
+        "/api/tokenize", content=chunks(), headers={"Content-Type": "application/json"}
+    )
+    assert_error(response, 411, "length_required")
+
+
+def test_models_drop_non_finite_metadata() -> None:
+    reg = _registry(("base",))
+    reg.models["base"].metadata = {"loss": float("nan"), "ok": 1.5, "nested": {"x": float("inf")}}
+    with TestClient(create_app(Settings(), registry=reg)) as client:
+        response = client.get("/api/models")
+    assert response.status_code == 200
+    base = next(m for m in response.json() if m["name"] == "base")
+    assert base["metadata"] == {"ok": 1.5, "nested": {}}
