@@ -1,17 +1,17 @@
 import type { ModelInfo } from "../api/types";
 import { type HealthState, useHealthContext } from "../hooks/useHealth";
 import type { TabId } from "../hooks/useHashTab";
-import type { Theme } from "../hooks/useTheme";
 import { ROLE_COUNT, TABS, tabFor } from "../tabs/tabs";
-import { ThemeToggle } from "./ThemeToggle";
+import { Credits } from "./Credits";
+import { SIDEBAR_ID, SidebarToggle } from "./SidebarToggle";
 import { Wordmark } from "./Wordmark";
 import { modelSpecs, splitDisplayName } from "./modelSpecs";
 
 interface Props {
   tab: TabId;
   onTab: (tab: TabId) => void;
-  theme: Theme;
-  onTheme: (theme: Theme) => void;
+  /** Hidden: kept out of the tab order and the accessibility tree. */
+  collapsed: boolean;
 }
 
 type Tone = "ok" | "warn" | "down" | "pending";
@@ -48,6 +48,7 @@ function ModelCard({ model, device }: { model: ModelInfo; device: string | null 
               {spec.value}
               {spec.note && <span className="sr-only">. {spec.note}</span>}
             </dd>
+            {spec.detail && <dd className="spec-note">{spec.detail}</dd>}
           </div>
         ))}
       </dl>
@@ -55,15 +56,18 @@ function ModelCard({ model, device }: { model: ModelInfo; device: string | null 
   );
 }
 
-export function Sidebar({ tab, onTab, theme, onTheme }: Props) {
+export function Sidebar({ tab, onTab, collapsed }: Props) {
   const health = useHealthContext();
   const { tone, text } = status(health);
   const active = tabFor(tab);
   const model = health.models?.find((m) => m.name === active.role) ?? null;
 
   return (
-    <aside className="sidebar">
-      <Wordmark />
+    <aside id={SIDEBAR_ID} className="sidebar" inert={collapsed}>
+      <div className="sidebar-brand">
+        <Wordmark />
+        <SidebarToggle action="hide" />
+      </div>
 
       <nav className="nav" aria-label="Demos">
         {TABS.map((t) => (
@@ -77,8 +81,7 @@ export function Sidebar({ tab, onTab, theme, onTheme }: Props) {
               onTab(t.id);
             }}
           >
-            <span className="nav-label">{t.label}</span>
-            <span className="nav-hint">{t.hint}</span>
+            {t.label}
           </a>
         ))}
       </nav>
@@ -91,7 +94,7 @@ export function Sidebar({ tab, onTab, theme, onTheme }: Props) {
         {model && <ModelCard model={model} device={health.health?.device ?? null} />}
       </section>
 
-      <ThemeToggle theme={theme} onChange={onTheme} />
+      <Credits />
     </aside>
   );
 }

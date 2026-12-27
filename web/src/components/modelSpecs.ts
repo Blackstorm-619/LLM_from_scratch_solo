@@ -5,6 +5,24 @@ export interface Spec {
   value: string;
   /** Longer explanation, shown as a tooltip. */
   note?: string;
+  /** A short explanation shown under the row, for facts that would otherwise look wrong. */
+  detail?: string;
+}
+
+const VOCAB_SIZE = 50257;
+/** Embedding width of each GPT-2 size (the model_configs of book section 5.5). */
+const EMB_DIM: Record<string, number> = { "124M": 768, "355M": 1024, "774M": 1280, "1558M": 1600 };
+
+/**
+ * Parameters of the separate output layer, if this model keeps one. The book
+ * doesn't tie the output layer to the token embedding, so a "124M" model
+ * stores 163.0M: the extra is one more vocab x emb_dim matrix.
+ */
+export function untiedHeadParameters(model: ModelInfo): number | null {
+  if (model.kind === "classifier" || model.parameters === null) return null;
+  const size = /\b(\d+M)\b/.exec(model.display_name)?.[1];
+  const dim = size ? EMB_DIM[size] : undefined;
+  return dim ? VOCAB_SIZE * dim : null;
 }
 
 function at(meta: unknown, ...path: string[]): unknown {
@@ -44,9 +62,9 @@ export function modelSpecs(model: ModelInfo, device: string | null): Spec[] {
   const specs: Spec[] = [];
   if (model.parameters !== null) {
     const spec: Spec = { label: "Parameters", value: formatCount(model.parameters) };
-    if (model.kind !== "classifier") {
-      spec.note =
-        "Counted as stored: the output head is kept separate from the token embedding, as in the book, so this is more than the nominal size.";
+    const head = untiedHeadParameters(model);
+    if (head !== null) {
+      spec.detail = `${formatCount(model.parameters - head)} + ${formatCount(head)} for an output layer kept separate from the token embedding, as in the book.`;
     }
     specs.push(spec);
   }

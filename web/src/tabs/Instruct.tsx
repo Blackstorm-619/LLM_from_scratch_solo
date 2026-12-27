@@ -1,9 +1,10 @@
 import { useId, useState } from "react";
 
 import { ErrorNotice } from "../components/ErrorNotice";
+import { LookInside } from "../components/LookInside";
 import { MetricsPill } from "../components/MetricsPill";
 import { RawPrompt } from "../components/RawPrompt";
-import { Switch } from "../components/Switch";
+import { TabHeader } from "../components/TabHeader";
 import { TokenStream } from "../components/TokenStream";
 import { type GenerationState, useGeneration } from "../hooks/useGeneration";
 import { useHealthContext, useModel } from "../hooks/useHealth";
@@ -112,6 +113,16 @@ export function Instruct() {
       ? `The base model ran to the ${MAX_NEW_TOKENS}-token limit: it was never trained to end a response with <|endoftext|>.`
       : null;
 
+  // Each run's metrics sit with its own output, so a compare never shows two unlabelled rows.
+  const sftMetrics = state.metrics && (
+    <MetricsPill
+      metrics={state.metrics}
+      status={state.status}
+      finishReason={state.done?.finish_reason ?? null}
+      kvCache={state.start?.kv_cache ?? null}
+    />
+  );
+
   const sftOutput =
     state.status === "streaming" && state.tokens.length === 0 ? (
       <p className="empty" role="status">
@@ -160,36 +171,17 @@ export function Instruct() {
 
   return (
     <>
-      <header className="tab-header">
-        <h1>{tab.label}</h1>
-        <p className="lede">{tab.lede}</p>
-      </header>
+      <TabHeader tab={tab} />
 
-      <div className="instruct">
-        <section className="task-form" aria-label="Instruction">
-          <div className="chips" role="group" aria-label="Examples from the chapter 7 test set">
-            <span className="chips-label">Book check</span>
-            {INSTRUCT_PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="chip"
-                aria-pressed={selected?.id === p.id}
-                title={PRESET_SOURCE}
-                onClick={() => applyPreset(p)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="field">
-            <label htmlFor={instructionId} className="field-label">
+      <div className="instruct task-split">
+        <section className="composer" aria-label="Instruction">
+          <div className="composer-field">
+            <label htmlFor={instructionId} className="composer-label">
               Instruction
             </label>
             <textarea
               id={instructionId}
-              className="input"
+              className="composer-input"
               value={instruction}
               maxLength={MAX_FIELD_CHARS}
               rows={2}
@@ -198,14 +190,13 @@ export function Instruct() {
               onKeyDown={onFieldKey}
             />
           </div>
-
-          <div className="field">
-            <label htmlFor={inputId} className="field-label">
+          <div className="composer-field">
+            <label htmlFor={inputId} className="composer-label">
               Input <span className="field-optional">optional</span>
             </label>
             <textarea
               id={inputId}
-              className="input"
+              className="composer-input"
               value={input}
               maxLength={MAX_FIELD_CHARS}
               rows={2}
@@ -214,145 +205,149 @@ export function Instruct() {
               onKeyDown={onFieldKey}
             />
           </div>
-          {selected && <p className="preset-source">{PRESET_SOURCE}.</p>}
-
-          <div className="actions">
-            {streaming ? (
-              <button type="button" className="button-primary" onClick={stopAll}>
-                Stop
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button-primary"
-                onClick={() => void generate()}
-                disabled={!canGenerate}
-                title="Ctrl+Enter"
-              >
-                Generate response
-              </button>
-            )}
-            <p className="actions-note">Greedy decoding, up to {MAX_NEW_TOKENS} new tokens, as in the book's evaluation.</p>
+          {selected && <p className="composer-note">From the {PRESET_SOURCE.toLowerCase()}.</p>}
+          <div className="composer-footer">
+            <div className="chips" role="group" aria-label="Examples from the chapter 7 test set">
+              {INSTRUCT_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={selected?.id === p.id}
+                  title={PRESET_SOURCE}
+                  onClick={() => applyPreset(p)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="composer-actions">
+              {streaming ? (
+                <button type="button" className="button-primary" onClick={stopAll}>
+                  Stop
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button-primary"
+                  onClick={() => void generate()}
+                  disabled={!canGenerate}
+                  title={`Ctrl+Enter. Greedy decoding, up to ${MAX_NEW_TOKENS} new tokens, as in the book's evaluation.`}
+                >
+                  Generate response
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
-        <div className="task-output">
-          <section className="panel" aria-label="Response" aria-busy={streaming}>
-            <div className="panel-bar">
-              {state.metrics ? (
-                <MetricsPill
-                  metrics={state.metrics}
-                  status={state.status}
-                  finishReason={state.done?.finish_reason ?? null}
-                  kvCache={state.start?.kv_cache ?? null}
-                />
+        <section className="output" aria-label="Response" aria-busy={streaming}>
+          <h2 className="sr-only">Response</h2>
+          <LookInside
+            items={[
+              {
+                label: "Show raw prompt",
+                icon: "raw",
+                summary: "The template the model reads",
+                description: "Show the exact template the model reads and which tokens count towards the training loss.",
+                checked: showRaw,
+                onChange: setShowRaw,
+              },
+              {
+                label: "Compare with base GPT-2",
+                icon: "compare",
+                summary: "Same prompt, no instruction tuning",
+                description: streaming
+                  ? "Available when the current response finishes."
+                  : !baseReady
+                    ? "The base model isn't loaded on the server."
+                    : "Send the same prompt to pretrained GPT-2 124M, which never saw instruction data.",
+                checked: compare,
+                disabled: streaming || (!baseReady && !compare),
+                onChange: toggleCompare,
+              },
+            ]}
+          />
+
+          {state.status === "idle" ? (
+            <p className="empty">The response appears here. Greedy decoding, as in the book's evaluation.</p>
+          ) : (
+            <div className="output-body">
+              {showCompare ? (
+                <div className="compare">
+                  <div className="compare-col">
+                    <p className="compare-head">
+                      Instruction-tuned <span>GPT-2 355M</span>
+                    </p>
+                    {sftOutput}
+                    {sftMetrics}
+                  </div>
+                  <div className="compare-col">
+                    <p className="compare-head">
+                      Base <span>GPT-2 124M, no instruction tuning</span>
+                    </p>
+                    {baseOutput()}
+                    {base.state.metrics && (
+                      <MetricsPill
+                        metrics={base.state.metrics}
+                        status={base.state.status}
+                        finishReason={null /* the note below the columns explains the ending */}
+                        kvCache={null}
+                      />
+                    )}
+                    {base.state.status === "error" && base.state.error && (
+                      <ErrorNotice
+                        error={base.state.error}
+                        {...(run && !streaming ? { onRetry: () => void runBase(run) } : {})}
+                      />
+                    )}
+                  </div>
+                </div>
               ) : (
-                <span className="panel-bar-title">Response</span>
+                sftOutput
               )}
-              <div className="look-inside" role="group" aria-label="Look inside">
-                <Switch
-                  checked={showRaw}
-                  onChange={setShowRaw}
-                  label="Show raw prompt"
-                  description="Show the exact template the model reads and which tokens count towards the training loss."
-                />
-                <Switch
-                  checked={compare}
-                  onChange={toggleCompare}
-                  label="Compare with base GPT-2"
-                  disabled={streaming || (!baseReady && !compare)}
-                  description={
-                    streaming
-                      ? "Available when the current response finishes."
-                      : !baseReady
-                        ? "The base model isn't loaded on the server."
-                        : "Send the same prompt to pretrained GPT-2 124M, which never saw instruction data."
-                  }
-                />
-              </div>
-            </div>
 
-            {state.status === "idle" ? (
-              <p className="empty">
-                The response appears here. Pick an example from the chapter 7 test set or write your own instruction.
-              </p>
-            ) : (
-              <>
-                {showCompare ? (
-                  <div className="compare">
-                    <div className="compare-col">
-                      <p className="compare-head">
-                        Instruction-tuned <span>GPT-2 355M</span>
-                      </p>
-                      {sftOutput}
-                    </div>
-                    <div className="compare-col">
-                      <div className="compare-head compare-head-row">
-                        <p>
-                          Base <span>GPT-2 124M, no instruction tuning</span>
-                        </p>
-                        {base.state.metrics && (
-                          <MetricsPill
-                            metrics={base.state.metrics}
-                            status={base.state.status}
-                            finishReason={null /* the note below the columns explains the ending */}
-                            kvCache={null}
-                          />
-                        )}
-                      </div>
-                      {baseOutput()}
-                      {base.state.status === "error" && base.state.error && (
-                        <ErrorNotice
-                          error={base.state.error}
-                          {...(run && !streaming ? { onRetry: () => void runBase(run) } : {})}
-                        />
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  sftOutput
-                )}
+              {!showCompare && sftMetrics}
 
-                {showCompare && baseNote && (
-                  <p className="compare-note" role="status">
-                    {baseNote}
+              {showCompare && baseNote && (
+                <p className="compare-note" role="status">
+                  {baseNote}
+                </p>
+              )}
+
+              {bookVerdict !== null && preset && (
+                <div className="book-check" role="status">
+                  <p className={bookVerdict ? "verdict verdict-ok" : "verdict verdict-warn"}>
+                    <span className="verdict-icon" aria-hidden="true">
+                      {bookVerdict ? "✓" : "≠"}
+                    </span>
+                    {bookVerdict
+                      ? "Same response this model gave in the chapter 7 evaluation run."
+                      : "Differs from the response recorded in the chapter 7 evaluation run."}
                   </p>
-                )}
+                  <p className="reference">
+                    <span>Test-set answer</span> {preset.reference}
+                  </p>
+                </div>
+              )}
 
-                {bookVerdict !== null && preset && (
-                  <div className="book-check" role="status">
-                    <p className={bookVerdict ? "verdict verdict-ok" : "verdict verdict-warn"}>
-                      <span className="verdict-icon" aria-hidden="true">
-                        {bookVerdict ? "✓" : "≠"}
-                      </span>
-                      {bookVerdict
-                        ? "Same response this model gave in the chapter 7 evaluation run."
-                        : "Differs from the response recorded in the chapter 7 evaluation run."}
-                    </p>
-                    <p className="reference">
-                      <span>Test-set answer</span> {preset.reference}
-                    </p>
-                  </div>
-                )}
-
-                {state.status === "error" && state.error && <ErrorNotice error={state.error} onRetry={() => void generate(run ?? undefined)} />}
-              </>
-            )}
-          </section>
-
-          {showRaw && (
-            <div className="panel inspect-panel">
-              <RawPrompt
-                instruction={instruction}
-                input={input}
-                response={runMatchesFields && state.status !== "idle" ? response : null}
-                promptTokens={runMatchesFields ? (state.start?.prompt_tokens ?? null) : null}
-                responseTokens={runMatchesFields ? state.tokens.length : 0}
-                stoppedEarly={runMatchesFields && finished(state) && state.done?.finish_reason !== "eos"}
-              />
+              {state.status === "error" && state.error && <ErrorNotice error={state.error} onRetry={() => void generate(run ?? undefined)} />}
             </div>
           )}
-        </div>
+        </section>
+
+        {showRaw && (
+          <div className="inspect">
+            <RawPrompt
+              instruction={instruction}
+              input={input}
+              response={runMatchesFields && state.status !== "idle" ? response : null}
+              promptTokens={runMatchesFields ? (state.start?.prompt_tokens ?? null) : null}
+              responseTokens={runMatchesFields ? state.tokens.length : 0}
+              stoppedEarly={runMatchesFields && finished(state) && state.done?.finish_reason !== "eos"}
+            />
+          </div>
+        )}
       </div>
     </>
   );

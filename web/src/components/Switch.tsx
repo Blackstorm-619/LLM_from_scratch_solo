@@ -7,7 +7,7 @@ interface Props {
   description?: string;
 }
 
-/** An on/off switch with its label (a button with role="switch"). */
+/** An on/off control with its label: a button with role="switch", drawn as a sliding track. */
 export function Switch({ checked, onChange, label, disabled = false, description }: Props) {
   return (
     <button

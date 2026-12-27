@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ClassifyResponse } from "../api/types";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { TabHeader } from "../components/TabHeader";
 import { useHealthContext, useModel } from "../hooks/useHealth";
 import { tabFor } from "./tabs";
 
@@ -22,28 +23,28 @@ interface SpamPreset {
 const PRESETS: readonly SpamPreset[] = [
   {
     id: "book-spam",
-    label: "Book: cash prize",
+    label: "Cash prize",
     text: "You are a winner you have been specially selected to receive $1000 cash or a $2000 award.",
     book: SPAM,
     source: "Book section 6.8; the book's model labels it spam",
   },
   {
     id: "book-ham",
-    label: "Book: dinner plans",
+    label: "Dinner plans",
     text: "Hey, just wanted to check if we're still on for dinner tonight? Let me know!",
     book: NOT_SPAM,
     source: "Book section 6.8; the book's model labels it not spam",
   },
   {
     id: "data-spam",
-    label: "Dataset: FA Cup",
+    label: "FA Cup",
     text: "Free entry in 2 a wkly comp to win FA Cup final tkts 21st May 2005. Text FA to 87121 to receive entry question(std txt rate)T&C's apply 08452810075over18's",
     book: null,
     source: "SMS Spam Collection, labelled spam (may be in the training split)",
   },
   {
     id: "data-ham",
-    label: "Dataset: on my way",
+    label: "On my way",
     text: "I'm gonna be home soon and i don't want to talk about this stuff anymore tonight, k? I've cried enough today.",
     book: null,
     source: "SMS Spam Collection, labelled ham (may be in the training split)",
@@ -135,38 +136,19 @@ export function SpamDetector() {
 
   return (
     <>
-      <header className="tab-header">
-        <h1>{tab.label}</h1>
-        <p className="lede">{tab.lede}</p>
-      </header>
+      <TabHeader tab={tab} />
 
-      <div className="spam">
-        <section className="task-form" aria-label="Message">
-          <div className="chips" role="group" aria-label="Example messages">
-            <span className="chips-label">Examples</span>
-            {PRESETS.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="chip"
-                aria-pressed={selected?.id === p.id}
-                title={p.source}
-                onClick={() => setText(p.text)}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
+      <div className="spam task-split">
+        <section className="composer" aria-label="Message">
           <label htmlFor={textId} className="sr-only">
             Message
           </label>
           <textarea
             id={textId}
-            className="input prompt-input"
+            className="composer-input prompt-input"
             value={text}
             maxLength={MAX_TEXT_CHARS}
-            rows={4}
+            rows={3}
             placeholder="Paste a text message…"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
@@ -176,31 +158,47 @@ export function SpamDetector() {
               }
             }}
           />
-          {selected && <p className="preset-source">{selected.source}.</p>}
-
-          <div className="actions">
-            <button
-              type="button"
-              className="button-primary"
-              onClick={() => void classify()}
-              disabled={!canClassify}
-              title="Ctrl+Enter"
-            >
-              {loading ? "Classifying…" : "Classify"}
-            </button>
-            {accuracy !== null && (
-              <p className="accuracy">
-                <b>{(accuracy * 100).toFixed(2)}%</b>{" "}
-                <span>accuracy on the held-out test set</span>
-              </p>
-            )}
+          {selected && <p className="composer-note">{selected.source}.</p>}
+          <div className="composer-footer">
+            <div className="chips" role="group" aria-label="Example messages">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={selected?.id === p.id}
+                  title={p.source}
+                  onClick={() => setText(p.text)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="composer-actions">
+              <button
+                type="button"
+                className="button-primary"
+                onClick={() => void classify()}
+                disabled={!canClassify}
+                title="Ctrl+Enter"
+              >
+                {loading ? "Classifying…" : "Classify"}
+              </button>
+            </div>
           </div>
         </section>
 
-        <section className="panel verdict-panel" aria-label="Verdict" aria-busy={loading}>
-          {result.status === "idle" && (
-            <p className="empty">The verdict appears here. Try a book example or paste a message of your own.</p>
-          )}
+        <section className="output" aria-label="Verdict" aria-busy={loading}>
+          <div className="section-bar">
+            <h2 className="section-label">Verdict</h2>
+            {accuracy !== null && (
+              <p className="accuracy" title="Accuracy of this model on the held-out test set">
+                Test accuracy <b>{(accuracy * 100).toFixed(2)}%</b>
+              </p>
+            )}
+          </div>
+
+          {result.status === "idle" && <p className="empty">The verdict appears here.</p>}
 
           {result.status === "loading" && (
             <p className="empty" role="status">
@@ -208,12 +206,10 @@ export function SpamDetector() {
             </p>
           )}
 
-          {result.status === "error" && (
-            <ErrorNotice error={result.error} onRetry={() => void classify(result.text)} />
-          )}
+          {result.status === "error" && <ErrorNotice error={result.error} onRetry={() => void classify(result.text)} />}
 
           {result.status === "done" && (
-            <div className={stale ? "verdict-card is-stale" : "verdict-card"} role="status">
+            <div className={stale ? "verdict-hero is-stale" : "verdict-hero"} role="status">
               <p className="verdict-label">
                 <span className={isSpam ? "verdict-dot is-spam" : "verdict-dot"} aria-hidden="true" />
                 {isSpam ? "Spam" : "Not spam"}

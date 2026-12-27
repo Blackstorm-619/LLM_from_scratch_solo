@@ -1,4 +1,5 @@
 import { useHealthContext } from "../hooks/useHealth";
+import { REPO_URL } from "./Credits";
 import { splitDisplayName } from "./modelSpecs";
 
 /** Shown above every tab when the API is unreachable or a model failed to load. */
@@ -9,10 +10,16 @@ export function HealthBanner() {
     return (
       <div className="banner banner-down" role="alert">
         <div className="banner-text">
-          <p className="banner-title">Can't reach the API server.</p>
+          <p className="banner-title">The models are offline right now.</p>
           <p>
-            Start it from the repository root with <code>python -m api</code>. This page checks again
-            every few seconds.
+            Screenshots of each tab are in the{" "}
+            <a href={`${REPO_URL}#readme`} target="_blank" rel="noreferrer">
+              README
+            </a>
+            . This page checks again every few seconds.
+          </p>
+          <p className="banner-aside">
+            Running it yourself? Start the API from the repository root with <code>python -m api</code>.
           </p>
         </div>
         <button type="button" className="button-quiet" onClick={retry} disabled={checking}>

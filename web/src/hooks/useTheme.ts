@@ -1,6 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 export type Theme = "light" | "dark";
+
+/**
+ * The theme and its setter, provided by App so any header can show the toggle.
+ * The no-op default is deliberate: tab tests render a tab (and so its toggle)
+ * without App, where the toggle just shows light.
+ */
+export const ThemeContext = createContext<[Theme, (theme: Theme) => void]>(["light", () => {}]);
+
+export function useThemeContext(): [Theme, (theme: Theme) => void] {
+  return useContext(ThemeContext);
+}
 
 function current(): Theme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";

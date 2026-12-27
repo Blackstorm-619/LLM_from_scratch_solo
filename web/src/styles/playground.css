@@ -1,100 +1,87 @@
-/* ---- layout -------------------------------------------------------------- */
+/* Playground: composer and output on the left, a quiet settings column on the right. */
 
-.workspace > .playground {
-  max-width: 1120px;
-}
+/* ---- layout -------------------------------------------------------------- */
 
 .playground {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  grid-template-areas:
-    "prompt side"
-    "output side";
-  grid-template-rows: auto 1fr;
-  gap: var(--space-5) var(--space-6);
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: var(--space-8);
   align-items: start;
 }
 
-.pg-prompt {
-  grid-area: prompt;
+.pg-main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-section);
+  min-width: 0;
+}
+
+.pg-main > .inline-error {
+  margin-top: calc(-1 * var(--space-6));
 }
 
 .pg-side {
-  grid-area: side;
+  position: sticky;
+  top: var(--space-6);
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  position: sticky;
-  top: var(--space-5);
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--border);
 }
 
-.pg-output {
-  grid-area: output;
-}
-
-@media (max-width: 1180px) {
+/* Too narrow for two columns: settings move under the output, in a grid. */
+@container (max-width: 960px) {
   .playground {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "prompt"
-      "output"
-      "side";
-    grid-template-rows: auto;
+    gap: var(--space-section);
   }
 
   .pg-side {
     position: static;
+    padding: var(--space-6) 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .pg-side .controls {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: var(--space-5) var(--space-6);
   }
 }
 
-/* ---- prompt -------------------------------------------------------------- */
+/* ---- composer extras ------------------------------------------------------ */
 
 .prompt-input {
   font-size: var(--fs-md);
-}
-
-.preset-source {
-  margin-top: calc(-1 * var(--space-1));
-  font-size: var(--fs-xs);
-  color: var(--text-faint);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-5);
 }
 
 .kv {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
+  gap: var(--space-2);
 }
 
 .kv-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
+.kv-status .link-button {
+  margin-left: var(--space-2);
+}
+
 .kv-badge {
-  padding: 1px var(--space-2);
-  border: 1px solid var(--accent-wash-strong);
-  border-radius: var(--radius-control);
+  padding: 1px 8px;
+  border-radius: 6px;
   background: var(--accent-wash);
-  font-family: var(--font-mono);
-  font-size: var(--fs-xs);
-  font-weight: 500;
+  font-size: var(--fs-sm);
+  font-weight: 600;
   color: var(--text);
   cursor: help;
 }
@@ -104,13 +91,13 @@
 .controls {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 .control {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .control-head {
@@ -118,7 +105,7 @@
   justify-content: space-between;
   align-items: baseline;
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .control-value {
@@ -128,15 +115,70 @@
   color: var(--text-muted);
 }
 
+/* What the setting does, in plain words, under every control. */
 .control-hint {
   font-size: var(--fs-xs);
+  line-height: 1.45;
   color: var(--text-faint);
 }
 
 .seed-input {
-  max-width: 160px;
+  max-width: 140px;
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
+}
+
+/* ---- disclosure ("What these settings do") ------------------------------- */
+
+.disclosure {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.disclosure summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  list-style: none;
+  cursor: pointer;
+}
+
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+
+.disclosure[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.disclosure summary:hover {
+  color: var(--text);
+}
+
+.disclosure .preview {
+  padding-top: var(--space-4);
+}
+
+/* The summary already names it. */
+.disclosure .preview-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---- probability preview (SVG) ------------------------------------------- */
@@ -144,10 +186,8 @@
 .preview {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: 0;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
 }
 
 .preview figcaption {
@@ -201,7 +241,6 @@
 }
 
 .preview-value {
-  font-family: var(--font-mono);
   font-size: 11px;
   fill: var(--text);
 }
@@ -216,23 +255,25 @@
   fill: var(--text-faint);
 }
 
-/* ---- token stream -------------------------------------------------------- */
+/* ---- token stream: the output reads as prose on the page ----------------- */
 
 .stream {
   position: relative;
-  padding: var(--space-4);
   outline: none;
 }
 
 .stream:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--accent);
-  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  outline: 2px solid var(--accent);
+  outline-offset: 8px;
+  border-radius: 4px;
 }
 
+/* The output is the product: it gets the largest text on the page after the title. */
 .stream-text {
-  max-width: 72ch;
-  font-size: var(--fs-md);
-  line-height: 1.75;
+  max-width: 62ch;
+  font-size: var(--fs-lg);
+  line-height: 1.65;
+  letter-spacing: -0.005em;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -241,41 +282,67 @@
   color: var(--text-muted);
 }
 
+/* Tokens arrive in the accent and settle into the text colour. With heat on,
+   each one is tinted by its probability; the token being inspected is ringed. */
 .tok {
+  padding: 1px 0;
   border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   cursor: default;
+  animation: tok-arrive 700ms ease-out;
+}
+
+@keyframes tok-arrive {
+  from {
+    opacity: 0;
+    color: var(--accent);
+  }
+
+  25% {
+    opacity: 1;
+    color: var(--accent);
+  }
 }
 
 .tok.is-active {
   box-shadow: 0 0 0 1.5px var(--accent);
 }
 
-/* Heat: one hue, five steps from faint to strong (probability of the picked token). */
+/* Without heat, the inspected token still needs to stand out from its neighbours. */
+.stream:not(.heat-on) .tok.is-active {
+  background: var(--accent-wash);
+}
+
+/* Heat: five steps of one hue (tokens.css), faint for unlikely picks, strong for sure ones. */
 .heat-on .tok.heat-0,
 .heat-swatch.heat-0 {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  background-color: var(--heat-0);
 }
 
 .heat-on .tok.heat-1,
 .heat-swatch.heat-1 {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background-color: var(--heat-1);
 }
 
 .heat-on .tok.heat-2,
 .heat-swatch.heat-2 {
-  background: color-mix(in srgb, var(--accent) 29%, transparent);
+  background-color: var(--heat-2);
 }
 
 .heat-on .tok.heat-3,
 .heat-swatch.heat-3 {
-  background: color-mix(in srgb, var(--accent) 41%, transparent);
+  background-color: var(--heat-3);
 }
 
 .heat-on .tok.heat-4,
 .heat-swatch.heat-4 {
-  background: color-mix(in srgb, var(--accent) 54%, transparent);
+  background-color: var(--heat-4);
+}
+
+.heat-on .tok.heat-3,
+.heat-on .tok.heat-4 {
+  color: var(--heat-ink-strong);
 }
 
 .caret {
@@ -299,7 +366,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  margin: 0 var(--space-4) var(--space-4);
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
@@ -319,11 +385,12 @@
   gap: 6px;
 }
 
+/* The hairline keeps the faintest step visible against the page. */
 .heat-swatch {
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 12px;
   border-radius: 3px;
-  box-shadow: inset 0 0 0 1px var(--border);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
 }
 
 /* ---- popover ------------------------------------------------------------- */
@@ -335,10 +402,11 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
   background: var(--raised);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-pop);
+  pointer-events: auto;
 }
 
 .popover-head {
@@ -406,42 +474,10 @@
 }
 
 .topk-p {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .popover-note {
   font-size: var(--fs-xs);
   color: var(--text-faint);
-}
-
-/* Dark mode gets its own, stronger steps: low alphas vanish on a near-black page. */
-:root[data-theme="dark"] .heat-on .tok.heat-0,
-:root[data-theme="dark"] .heat-swatch.heat-0 {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-:root[data-theme="dark"] .heat-on .tok.heat-1,
-:root[data-theme="dark"] .heat-swatch.heat-1 {
-  background: color-mix(in srgb, var(--accent) 23%, transparent);
-}
-
-:root[data-theme="dark"] .heat-on .tok.heat-2,
-:root[data-theme="dark"] .heat-swatch.heat-2 {
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
-:root[data-theme="dark"] .heat-on .tok.heat-3,
-:root[data-theme="dark"] .heat-swatch.heat-3 {
-  background: color-mix(in srgb, var(--accent) 49%, transparent);
-}
-
-:root[data-theme="dark"] .heat-on .tok.heat-4,
-:root[data-theme="dark"] .heat-swatch.heat-4 {
-  background: color-mix(in srgb, var(--accent) 64%, transparent);
-}
-
-:root[data-theme="dark"] .popover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }

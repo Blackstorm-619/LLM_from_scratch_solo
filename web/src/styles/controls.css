@@ -1,31 +1,56 @@
-/* Shared form controls, panels and notices, used by every tab. */
+/* Shared pieces used by every tab: buttons, inputs, the composer card,
+   chips, switches, output sections, metrics and notices.
+   Lines are rare: one card (the composer), hairline dividers, focus rings. */
 
 /* ---- buttons ------------------------------------------------------------- */
 
+/* Primary actions are solid ink; the accent is kept for lines and data. */
 .button-primary {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  min-width: 112px;
-  padding: 8px var(--space-5);
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--on-accent);
+  min-width: 96px;
+  min-height: 36px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
 .button-primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+  background: var(--ink-hover);
 }
 
 .button-primary:disabled {
-  background: var(--hover);
-  border-color: var(--border);
+  background: var(--border);
   color: var(--text-faint);
   cursor: not-allowed;
+}
+
+.button-quiet {
+  flex: none;
+  padding: 5px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.button-quiet:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.button-quiet:disabled {
+  color: var(--text-faint);
+  cursor: progress;
 }
 
 .link-button {
@@ -53,32 +78,34 @@
 
 .input {
   width: 100%;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border-strong);
+  padding: 7px 10px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--raised);
   color: var(--text);
   font: inherit;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .input::placeholder {
   color: var(--text-faint);
 }
 
+.input:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
 .input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 0;
+  outline: none;
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
 }
 
 .input:disabled {
   color: var(--text-faint);
-  background: var(--hover);
-}
-
-textarea.input {
-  resize: vertical;
-  line-height: 1.55;
+  background: transparent;
 }
 
 input[type="range"] {
@@ -93,7 +120,130 @@ input[type="range"]:disabled {
   opacity: 0.5;
 }
 
-/* ---- switch -------------------------------------------------------------- */
+/* ---- composer: the one card on each page ---------------------------------- */
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+/* The fields draw no outline of their own: the card shows where typing goes. */
+.composer:has(.composer-input:focus-visible) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow:
+    var(--shadow-card),
+    0 0 0 3px var(--accent-wash);
+}
+
+.composer-input {
+  display: block;
+  width: 100%;
+  min-height: 3.2em;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.composer-input:focus-visible {
+  outline: none;
+}
+
+.composer-input::placeholder {
+  color: var(--text-faint);
+}
+
+.composer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.composer-field + .composer-field {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.composer-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field-optional {
+  margin-left: var(--space-1);
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.composer-note {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+}
+
+.composer-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  padding-top: var(--space-1);
+}
+
+.composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-left: auto;
+}
+
+/* ---- chips --------------------------------------------------------------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip {
+  padding: 4px var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.chip:hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+/* ---- switches: a sliding track ------------------------------------------- */
 
 .switch {
   display: inline-flex;
@@ -113,18 +263,21 @@ input[type="range"]:disabled {
 
 .switch:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.5;
+}
+
+.switch[aria-checked="true"] {
+  color: var(--text);
 }
 
 .switch-track {
   position: relative;
   flex: none;
-  width: 30px;
-  height: 18px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--hover);
-  transition: background-color 0.15s, border-color 0.15s;
+  width: 28px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--border-strong);
+  transition: background-color 0.15s;
 }
 
 .switch-thumb {
@@ -134,12 +287,11 @@ input[type="range"]:disabled {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--text-faint);
-  transition: transform 0.15s, background-color 0.15s;
+  background: var(--raised);
+  transition: transform 0.15s;
 }
 
 .switch[aria-checked="true"] .switch-track {
-  border-color: var(--accent);
   background: var(--accent);
 }
 
@@ -148,116 +300,159 @@ input[type="range"]:disabled {
   background: var(--on-accent);
 }
 
-.switch[aria-checked="true"] {
-  color: var(--text);
-}
+/* ---- output sections ------------------------------------------------------ */
 
-/* ---- chips --------------------------------------------------------------- */
-
-.chips {
+.output {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-.chips-label {
-  margin-right: var(--space-1);
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-
-.chip {
-  padding: 4px var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--raised);
-  font-size: var(--fs-sm);
-  cursor: pointer;
-}
-
-.chip:hover {
-  border-color: var(--accent);
-}
-
-.chip[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-wash-strong);
-}
-
-/* ---- panels -------------------------------------------------------------- */
-
-.panel {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--raised);
-}
-
-.panel-bar {
+.section-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  gap: var(--space-2) var(--space-5);
+  padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
 
-.panel-bar-title {
+.section-label {
   font-size: var(--fs-sm);
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.empty {
-  padding: var(--space-6) var(--space-4);
+/* ---- look inside: the glass-box views, one labelled button each ---------- */
+
+.look-inside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.look-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+  gap: var(--space-2);
+}
+
+.look-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.look-item:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--hover);
+  color: var(--text);
+}
+
+.look-item[aria-checked="true"] {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: var(--accent-wash);
+  color: var(--text);
+}
+
+.look-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.look-icon {
+  flex: none;
+  margin-top: 2px;
   color: var(--text-faint);
 }
 
-/* ---- metrics pill -------------------------------------------------------- */
+.look-item[aria-checked="true"] .look-icon {
+  color: var(--accent);
+}
 
-.metrics {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg);
+.look-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.look-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.look-summary {
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.look-hint {
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 
-.metric {
-  padding: 3px var(--space-3);
+.output-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
 }
 
-.metric + .metric {
-  border-left: 1px solid var(--border);
-}
-
-.metric b {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-}
-
-.metric-end {
+.empty {
+  padding: var(--space-2) 0;
   color: var(--text-faint);
 }
 
-/* ---- notices ------------------------------------------------------------- */
+/* Below the output, then the glass-box views, each set off by one divider. */
+.inspect {
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+
+.inspect > .empty {
+  padding: 0;
+}
+
+/* ---- metrics line --------------------------------------------------------- */
+
+.metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-5);
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.metric b {
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* ---- notices and verdicts ------------------------------------------------- */
 
 .notice {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  margin: 0 var(--space-4) var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-left-width: 3px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-panel);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
@@ -268,8 +463,8 @@ input[type="range"]:disabled {
 }
 
 .notice-error {
-  border-left-color: var(--danger);
   background: var(--danger-wash);
+  box-shadow: inset 3px 0 0 var(--danger);
 }
 
 .inline-error {
@@ -281,13 +476,13 @@ input[type="range"]:disabled {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin: 0 var(--space-4) var(--space-4);
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
 .verdict-icon {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 18px;
   height: 18px;

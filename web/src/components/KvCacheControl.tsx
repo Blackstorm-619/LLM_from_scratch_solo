@@ -47,8 +47,23 @@ export function KvCacheControl({ enabled, onEnabled, result, phase, running, bus
             {result.speedup.toFixed(1)}× faster
           </span>
           <span className="sr-only">{detail}</span>
-          <button type="button" className="link-button" onClick={onMeasure} disabled={busy}>
-            Measure again
+          <button
+            type="button"
+            className="icon-button icon-button-sm"
+            aria-label="Measure again"
+            title="Measure again"
+            onClick={onMeasure}
+            disabled={busy}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+              <path
+                d="M13 8a5 5 0 1 1-1.46-3.54M13 2.5v3h-3"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           </button>
         </span>
       ) : (

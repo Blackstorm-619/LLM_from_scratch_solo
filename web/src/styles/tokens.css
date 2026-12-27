@@ -1,88 +1,131 @@
 /*
  * Design tokens. Two themes, switched by <html data-theme="light|dark">.
- * Light: warm paper with muted crimson. Dark: matte charcoal with muted steel blue.
- * Washes are low-alpha accent tints; nothing glows.
+ * Verdigris: one blue-green that works as ink for lines and as the data hue
+ * (heat, attention, probabilities). Light: graphite on neutral paper.
+ * Dark: matte slate with the same hue, lifted for the dark ground.
+ * The accent marks lines, text and data; primary buttons are solid ink.
  */
 
 :root {
   --font-sans: "Schibsted Grotesk Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 
-  /* Type scale: 15px base, minor third (1.2). */
-  --fs-xs: 0.8125rem; /* 13px */
-  --fs-sm: 0.875rem; /* 14px */
-  --fs-base: 0.9375rem; /* 15px */
-  --fs-md: 1.0625rem; /* 17px */
-  --fs-lg: 1.3125rem; /* 21px */
-  --fs-xl: 1.625rem; /* 26px */
+  /* Type scale: 12 / 13 / 15 / 17 / 20 / 28. */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-base: 0.9375rem;
+  --fs-md: 1.0625rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.75rem;
 
+  /* Spacing rhythm on a 4px base. */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
+  --space-section: 40px;
   --space-7: 48px;
+  --space-8: 64px;
 
-  /* Controls are tighter than panels, so the radius says which is which. */
-  --radius-control: 6px;
+  /* Controls are tighter than the card, so the radius says which is which. */
+  --radius-control: 8px;
   --radius-panel: 10px;
+  --radius-card: 14px;
 
-  --sidebar-width: 256px;
-  --content-width: 880px;
+  --sidebar-width: 232px;
+  /* One content width for every tab, so the header and theme toggle never move
+     between tabs. The collapsed sidebar hands its space to it. */
+  --width-page: 1160px;
 
   color-scheme: light;
 }
 
 :root,
 :root[data-theme="light"] {
-  --bg: #f6f4ef;
-  --surface: #eeebe4;
-  --raised: #fbfaf7;
-  --hover: rgba(35, 33, 31, 0.05);
-  --border: #dcd7cc;
-  --border-strong: #c4bdaf;
+  --bg: #f6f6f3;
+  --surface: #ededea;
+  --raised: #ffffff;
+  --hover: rgba(25, 26, 24, 0.05);
+  --border: #e2e2dc;
+  --border-strong: #cfcfc7;
 
-  --text: #23211f;
-  --text-muted: #5c5852;
-  --text-faint: #7d786f;
+  --text: #191a18;
+  --text-muted: #50524d;
+  --text-faint: #676a64;
 
-  --accent: #9b2c2c;
-  --accent-strong: #b4433a;
-  --accent-wash: rgba(155, 44, 44, 0.07);
-  --accent-wash-strong: rgba(155, 44, 44, 0.14);
-  --on-accent: #fffaf7;
+  --accent: #1d6b63;
+  --accent-strong: #15524c;
+  --accent-wash: rgba(29, 107, 99, 0.08);
+  --accent-wash-strong: rgba(29, 107, 99, 0.16);
+  --on-accent: #ffffff;
 
-  --ok: #4c7a47;
-  --warn: #9a6512;
-  --warn-wash: rgba(154, 101, 18, 0.08);
-  --danger: #a23b2f;
-  --danger-wash: rgba(162, 59, 47, 0.07);
+  --ink: #191a18;
+  --ink-hover: #363833;
+  --on-ink: #ffffff;
+
+  --shadow-card: 0 1px 2px rgba(28, 26, 23, 0.04), 0 4px 16px rgba(28, 26, 23, 0.05);
+  --shadow-pop: 0 8px 28px rgba(28, 26, 23, 0.12);
+
+  --ok: #3d6b3a;
+  --warn: #8a5a0f;
+  --warn-wash: rgba(138, 90, 15, 0.08);
+  --danger: #a1342a;
+  --danger-wash: rgba(161, 52, 42, 0.07);
+
+  /* Heat: probability of each picked token, five steps of one hue (bg -> accent).
+     Adjacent steps differ by >= 8 ΔE (OKLab); body text keeps >= 4.5:1 on all five. */
+  --heat-0: #e9eeea;
+  --heat-1: #c6d7d3;
+  --heat-2: #9fbeb9;
+  --heat-3: #78a59f;
+  --heat-4: #518c86;
+  --heat-ink-strong: var(--text);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0d0e11;
-  --surface: #14161b;
-  --raised: #1a1d23;
-  --hover: rgba(231, 229, 224, 0.05);
-  --border: #262a32;
-  --border-strong: #363b45;
+  --bg: #15181a;
+  --surface: #191c1f;
+  --raised: #1f2326;
+  --hover: rgba(230, 232, 230, 0.05);
+  --border: #2a2f33;
+  --border-strong: #3a4045;
 
-  --text: #e7e5e0;
-  --text-muted: #a4a7ae;
-  --text-faint: #7c8089;
+  --text: #e6e8e6;
+  --text-muted: #a3aaa7;
+  --text-faint: #8a918e;
 
-  --accent: #5b8ec4;
-  --accent-strong: #4a7aa8;
-  --accent-wash: rgba(91, 142, 196, 0.1);
-  --accent-wash-strong: rgba(91, 142, 196, 0.2);
-  --on-accent: #0d0e11;
+  --accent: #6fbfae;
+  --accent-strong: #8fd0c2;
+  --accent-wash: rgba(111, 191, 174, 0.1);
+  --accent-wash-strong: rgba(111, 191, 174, 0.2);
+  --on-accent: #10201d;
 
-  --ok: #7fa878;
-  --warn: #c9a04e;
-  --warn-wash: rgba(201, 160, 78, 0.08);
-  --danger: #d27b6e;
-  --danger-wash: rgba(210, 123, 110, 0.08);
+  --ink: #e6e8e6;
+  --ink-hover: #ffffff;
+  --on-ink: #15181a;
+
+  /* Elevation in the dark comes from the lighter card step, not shadow. */
+  --shadow-card: none;
+  --shadow-pop: 0 10px 32px rgba(0, 0, 0, 0.5);
+
+  --ok: #86b07f;
+  --warn: #cfa556;
+  --warn-wash: rgba(207, 165, 86, 0.08);
+  --danger: #de8a7d;
+  --danger-wash: rgba(222, 138, 125, 0.08);
+
+  /* A deeper, more saturated teal than the accent, so the steps can spread out
+     while the text on them stays readable (steps 3-4 take white text, >= 4.5:1).
+     Steps 3-4 sit 7.4 and 6.8 ΔE apart: the legend and each token's popover
+     carry the exact value, so colour is never the only cue. */
+  --heat-0: #172323;
+  --heat-1: #1b3e39;
+  --heat-2: #1e574d;
+  --heat-3: #226e61;
+  --heat-4: #258473;
+  --heat-ink-strong: #ffffff;
 }

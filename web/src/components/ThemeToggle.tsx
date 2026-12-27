@@ -1,9 +1,4 @@
-import type { Theme } from "../hooks/useTheme";
-
-interface Props {
-  theme: Theme;
-  onChange: (theme: Theme) => void;
-}
+import { useThemeContext } from "../hooks/useTheme";
 
 function SunIcon() {
   return (
@@ -24,17 +19,28 @@ function MoonIcon() {
   );
 }
 
-export function ThemeToggle({ theme, onChange }: Props) {
+/**
+ * Light/dark switch: one button, so a click anywhere on the pill flips the theme.
+ * Exposed as a switch ("Dark theme", on or off) for assistive tech.
+ */
+export function ThemeToggle() {
+  const [theme, setTheme] = useThemeContext();
+  const dark = theme === "dark";
   return (
-    <div className="theme-toggle" role="group" aria-label="Theme">
-      <button type="button" aria-pressed={theme === "light"} onClick={() => onChange("light")}>
+    <button
+      type="button"
+      className="theme-toggle"
+      role="switch"
+      aria-checked={dark}
+      aria-label="Dark theme"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+    >
+      <span className="theme-toggle-option" data-active={!dark}>
         <SunIcon />
-        Light
-      </button>
-      <button type="button" aria-pressed={theme === "dark"} onClick={() => onChange("dark")}>
+      </span>
+      <span className="theme-toggle-option" data-active={dark}>
         <MoonIcon />
-        Dark
-      </button>
-    </div>
+      </span>
+    </button>
   );
 }

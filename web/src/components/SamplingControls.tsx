@@ -23,6 +23,7 @@ interface SliderProps {
 
 function Slider({ label, value, display, min, max, step, hint, disabled, onChange }: SliderProps) {
   const id = useId();
+  // The hint is shown under the slider and read with it.
   return (
     <div className="control">
       <div className="control-head">

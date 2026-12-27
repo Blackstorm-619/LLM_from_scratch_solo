@@ -1,4 +1,5 @@
 // The title as GPT-2 actually reads it: its six BPE tokens (ids from tiktoken "gpt2").
+// A token's leading space belongs to it, so the tint covers the space too.
 const TOKENS: readonly [number, string][] = [
   [38, "G"],
   [11571, "PT"],
