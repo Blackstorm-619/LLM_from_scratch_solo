@@ -14,7 +14,8 @@ At most one review is requested per user prompt. After the gate blocks once, it
 stays quiet ("pending") for the rest of that prompt, including later turns
 started by background-task notifications, and records follow-up edits (such as
 fixes made in response to the review) as reviewed. Run with ``--reset`` from a
-UserPromptSubmit hook to re-arm it when the user sends a new message.
+UserPromptSubmit hook to re-arm it when the user sends a new message; injected
+notifications and subagent hand-backs, which also fire that hook, are ignored.
 
 Standard library only; failures never block the agent (fail open).
 """
@@ -32,6 +33,22 @@ from pathlib import Path
 REVIEW_EXTENSIONS = (".py", ".ts", ".tsx")
 SKIP_PARTS = {"node_modules", ".venv", "dist", "build", "__pycache__"}
 MAX_FILES_LISTED = 40
+# UserPromptSubmit also fires for messages the harness injects (background-task
+# notifications, subagent hand-backs). Those must not re-arm the gate.
+NON_USER_PROMPT_MARKERS = (
+    "<task-notification>",
+    "[SYSTEM NOTIFICATION",
+    "<agent-message",
+    "[Subagent hand-back]",
+    "Another Claude session sent a message",
+)
+
+
+def is_user_prompt(prompt: object) -> bool:
+    if not isinstance(prompt, str):
+        return True  # unknown payload shape: behave as before (re-arm)
+    head = prompt.lstrip()[:2000]
+    return not any(marker in head for marker in NON_USER_PROMPT_MARKERS)
 
 
 def git(root: Path, *args: str) -> str:
@@ -94,7 +111,7 @@ def main(argv: list[str]) -> int:
         state = {}
 
     if "--reset" in argv:  # new user prompt: allow one review again
-        if state.get("pending"):
+        if state.get("pending") and is_user_prompt(payload.get("prompt")):
             state["pending"] = False
             state_path.write_text(json.dumps(state), encoding="utf-8")
         return 0
