@@ -1,0 +1,420 @@
+/* Instruct and Spam Detector tabs. */
+
+/* ---- shared form --------------------------------------------------------- */
+
+.instruct,
+.spam {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.field-optional {
+  margin-left: var(--space-1);
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.actions-note {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+
+.task-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.task-output > .panel:first-child {
+  min-height: 180px;
+}
+
+.compare-head-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+/* A base model that never stops can fill the column: scroll it instead. */
+.task-output .compare .stream {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* ---- book check (instruct) ------------------------------------------------ */
+
+.book-check {
+  margin: 0 var(--space-4) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.book-check .verdict {
+  margin: 0 0 var(--space-2);
+}
+
+.reference {
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.reference span {
+  margin-right: var(--space-2);
+  color: var(--text-faint);
+}
+
+/* ---- raw prompt ----------------------------------------------------------- */
+
+.raw {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.raw-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.raw-title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.raw-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--text-muted);
+}
+
+.raw-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.raw-key {
+  width: 18px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.raw-key-loss {
+  background: var(--accent-wash-strong);
+}
+
+.raw-key-masked,
+.raw-pad,
+.seg-pad .seg-bar {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--border) 0 1.5px,
+    transparent 1.5px 5px
+  );
+}
+
+.raw-text {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+/* Everything the loss sees, shaded as one run of text. */
+.raw-loss {
+  padding: 2px 0;
+  background: var(--accent-wash-strong);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.raw-template {
+  color: var(--text-muted);
+}
+
+.raw-instruction,
+.raw-input {
+  font-weight: 500;
+}
+
+.raw-response {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.raw-response.is-placeholder {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.raw-special {
+  padding: 1px 3px;
+  border-radius: 3px;
+}
+
+.raw-eos {
+  padding: 2px 3px;
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.raw-pad {
+  margin-left: 3px;
+  color: var(--text-faint);
+}
+
+.raw-boundary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px 0 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.raw-boundary::before {
+  content: "";
+  width: 2px;
+  height: 1.4em;
+  background: var(--text);
+}
+
+.raw-boundary-label {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--text);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--bg);
+}
+
+/* Token counts of one training example, as one proportional strip. */
+.loss-strip {
+  display: flex;
+  gap: 2px;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 64px;
+}
+
+.seg-eos {
+  flex: 0 0 auto;
+  min-width: 44px;
+}
+
+.seg-pad {
+  flex: 0 0 auto;
+  min-width: 72px;
+}
+
+.seg-bar {
+  height: 12px;
+}
+
+.seg-prompt .seg-bar {
+  border-radius: 4px 0 0 4px;
+  background: var(--accent-wash-strong);
+}
+
+.seg-response .seg-bar,
+.seg-eos .seg-bar {
+  background: var(--accent);
+}
+
+.seg-pad .seg-bar {
+  border-radius: 0 4px 4px 0;
+}
+
+.seg-label {
+  display: flex;
+  gap: var(--space-1);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.seg-label b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.raw-note {
+  max-width: 72ch;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.raw-note code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* ---- spam ----------------------------------------------------------------- */
+
+.accuracy {
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.accuracy b {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.verdict-panel {
+  min-height: 160px;
+}
+
+.verdict-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  transition: opacity 120ms ease;
+}
+
+.verdict-card.is-stale {
+  opacity: 0.55;
+}
+
+.verdict-card .verdict {
+  margin: 0;
+}
+
+.verdict-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-3);
+  font-size: var(--fs-xl);
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.verdict-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  align-self: center;
+}
+
+.verdict-dot.is-spam {
+  background: var(--accent);
+}
+
+.verdict-confidence {
+  font-size: var(--fs-base);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.confidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 560px;
+  margin: 0;
+}
+
+.confidence-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+
+.confidence-labels b {
+  margin-left: var(--space-1);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* Spam always wears the accent and not spam the neutral, whichever wins. */
+.confidence-bar {
+  display: flex;
+  gap: 2px;
+  height: 16px;
+}
+
+.confidence-bar span {
+  min-width: 2px;
+}
+
+.confidence-bar span:first-child {
+  border-radius: 4px 0 0 4px;
+}
+
+.confidence-bar span:last-child {
+  border-radius: 0 4px 4px 0;
+}
+
+.confidence-bar span:only-child {
+  border-radius: 4px;
+}
+
+.confidence-spam {
+  background: var(--accent);
+}
+
+.confidence-ham {
+  background: var(--border-strong);
+}
+
+.stale-note {
+  font-size: var(--fs-sm);
+  color: var(--text-faint);
+}
+
+.verdict-panel > .notice {
+  margin-top: var(--space-4);
+}

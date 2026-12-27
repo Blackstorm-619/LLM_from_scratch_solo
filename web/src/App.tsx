@@ -3,16 +3,12 @@ import { useEffect, useRef } from "react";
 import { HealthBanner } from "./components/HealthBanner";
 import { Sidebar } from "./components/Sidebar";
 import { HealthContext, useHealthPolling } from "./hooks/useHealth";
-import { type TabId, useHashTab } from "./hooks/useHashTab";
+import { useHashTab } from "./hooks/useHashTab";
 import { useTheme } from "./hooks/useTheme";
+import { Instruct } from "./tabs/Instruct";
 import { Playground } from "./tabs/Playground";
-import { TabPlaceholder } from "./tabs/TabPlaceholder";
+import { SpamDetector } from "./tabs/SpamDetector";
 import { tabFor } from "./tabs/tabs";
-
-const COMING: Record<Exclude<TabId, "playground">, string> = {
-  instruct: "Instruction and input fields, raw prompt view and base-model comparison arrive in M5.4.",
-  spam: "Message box, example messages and the verdict card arrive in M5.4.",
-};
 
 export function App() {
   const health = useHealthPolling();
@@ -48,11 +44,9 @@ export function App() {
         <Sidebar tab={tab} onTab={setTab} theme={theme} onTheme={setTheme} />
         <main id="main" className="workspace" ref={main} tabIndex={-1}>
           <HealthBanner />
-          {tab === "playground" ? (
-            <Playground />
-          ) : (
-            <TabPlaceholder key={tab} tab={active} coming={COMING[tab]} />
-          )}
+          {tab === "playground" && <Playground />}
+          {tab === "instruct" && <Instruct />}
+          {tab === "spam" && <SpamDetector />}
         </main>
       </div>
     </HealthContext.Provider>

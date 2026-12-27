@@ -6,6 +6,7 @@ import "./styles/app.css";
 import "./styles/controls.css";
 import "./styles/playground.css";
 import "./styles/glassbox.css";
+import "./styles/tasks.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
