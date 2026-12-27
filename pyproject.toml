@@ -96,6 +96,8 @@ untyped_calls_exclude = ["torch"]
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Import `llm` and `api` from this checkout even if the installed package is stale.
+pythonpath = ["."]
 addopts = "-ra --strict-markers"
 markers = [
     "slow: needs downloaded weights or long-running training (deselect with -m 'not slow')",

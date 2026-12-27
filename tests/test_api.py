@@ -590,10 +590,84 @@ def test_disconnect_after_start_event_frees_model(
         }
         await asyncio.wait_for(app(scope, receive, send), timeout=5)  # type: ignore[arg-type]
         assert got_start.is_set()
+        # Checked inside the running loop: asyncio.run's shutdown would close the body
+        # generator anyway and hide a stream that was never stopped.
+        freed = await asyncio.to_thread(lambda: handle.lock.acquire(timeout=1))
+        assert freed, "model lock still held after client disconnect"
+        handle.lock.release()
 
     asyncio.run(scenario())
-    assert handle.lock.acquire(timeout=1), "model lock still held after client disconnect"
-    handle.lock.release()
+
+
+def test_disconnect_before_body_frees_model_through_route(
+    registry: ModelRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The route wires ``on_close`` to stop the worker: a client gone before any
+    byte is sent (send fails at ``http.response.start``) must not keep the model busy.
+
+    Unlike the unit test of ``_StoppableStreamingResponse``, this goes through the real
+    route, so it fails if the route ever stops passing ``on_close=events.stop``.
+    """
+    from api.inference import Candidate, TokenEvent
+
+    def slow_events(*args: Any, **kwargs: Any) -> Iterator[TokenEvent]:
+        for i in range(200):
+            time.sleep(0.05)
+            yield TokenEvent(id=i, text="x", p=1.0, top=(Candidate(id=i, piece="x", p=1.0),))
+
+    monkeypatch.setattr("api.main.token_events", slow_events)
+    app = create_app(Settings(), registry=registry)
+    handle = registry.get("base")
+    payload = json.dumps({"prompt": "Hi", "max_new_tokens": 200}).encode()
+
+    async def scenario() -> None:
+        request_sent = False
+
+        async def receive() -> dict[str, Any]:
+            nonlocal request_sent
+            if not request_sent:
+                request_sent = True
+                return {"type": "http.request", "body": payload, "more_body": False}
+            await asyncio.sleep(10)  # never hangs up politely; the send failure is the signal
+            return {"type": "http.disconnect"}
+
+        async def send(message: dict[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                raise OSError("client gone")
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/generate/stream",
+            "raw_path": b"/api/generate/stream",
+            "root_path": "",
+            "query_string": b"",
+            "headers": [
+                (b"content-type", b"application/json"),
+                (b"content-length", str(len(payload)).encode()),
+            ],
+            "client": ("test", 1),
+            "server": ("test", 80),
+        }
+        # Starlette may re-raise the send error (possibly grouped) or swallow it as a
+        # disconnect; either way the request must end promptly.
+        try:
+            await asyncio.wait_for(app(scope, receive, send), timeout=5)  # type: ignore[arg-type]
+        except TimeoutError:
+            raise
+        except (OSError, BaseExceptionGroup):
+            pass
+        # Check while the loop is still running: asyncio.run's shutdown would close the
+        # body generator and free the lock anyway, hiding a missing on_close. A real
+        # server's loop keeps running.
+        freed = await asyncio.to_thread(lambda: handle.lock.acquire(timeout=1))
+        assert freed, "model lock still held after a pre-body disconnect"
+        handle.lock.release()
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize(("extra", "status"), [(0, 200), (1, 422)])

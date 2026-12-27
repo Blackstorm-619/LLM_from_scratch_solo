@@ -1,0 +1,128 @@
+{
+  "book_logits": [
+    4.51,
+    0.89,
+    -1.9,
+    6.75,
+    1.63,
+    -1.62,
+    -1.89,
+    6.28,
+    1.79
+  ],
+  "instruct_prompts": [
+    {
+      "instruction": "Rewrite the sentence using a simile.",
+      "input": "The car is very fast.",
+      "prompt": "Below is an instruction that describes a task. Write a response that appropriately completes the request.\n\n### Instruction:\nRewrite the sentence using a simile.\n\n### Input:\nThe car is very fast.\n\n### Response:\n"
+    },
+    {
+      "instruction": "Name the author of 'Pride and Prejudice'.",
+      "input": "",
+      "prompt": "Below is an instruction that describes a task. Write a response that appropriately completes the request.\n\n### Instruction:\nName the author of 'Pride and Prejudice'.\n\n### Response:\n"
+    },
+    {
+      "instruction": "Echo the input.",
+      "input": "   ",
+      "prompt": "Below is an instruction that describes a task. Write a response that appropriately completes the request.\n\n### Instruction:\nEcho the input.\n\n### Input:\n   \n\n### Response:\n"
+    },
+    {
+      "instruction": "Echo the input.",
+      "input": "0",
+      "prompt": "Below is an instruction that describes a task. Write a response that appropriately completes the request.\n\n### Instruction:\nEcho the input.\n\n### Input:\n0\n\n### Response:\n"
+    },
+    {
+      "instruction": "Line one.\nLine two.",
+      "input": "Übersetze: café → 😀",
+      "prompt": "Below is an instruction that describes a task. Write a response that appropriately completes the request.\n\n### Instruction:\nLine one.\nLine two.\n\n### Input:\nÜbersetze: café → 😀\n\n### Response:\n"
+    }
+  ],
+  "sampling": [
+    {
+      "temperature": 1.0,
+      "top_k": null,
+      "argmax": 3,
+      "probs": [
+        0.060907052164,
+        0.001631253874,
+        0.000100193593,
+        0.57212011872,
+        0.003419002928,
+        0.00013256913,
+        0.000101200556,
+        0.35757637193,
+        0.004012237104
+      ]
+    },
+    {
+      "temperature": 0.1,
+      "top_k": null,
+      "argmax": 3,
+      "probs": [
+        1.85e-10,
+        0.0,
+        0.0,
+        0.990986701164,
+        0.0,
+        0.0,
+        0.0,
+        0.009013298651,
+        0.0
+      ]
+    },
+    {
+      "temperature": 5.0,
+      "top_k": null,
+      "argmax": 3,
+      "probs": [
+        0.154648169969,
+        0.074974845631,
+        0.042912049717,
+        0.242052020958,
+        0.086934300412,
+        0.045383684386,
+        0.042997959698,
+        0.220335782243,
+        0.089761186986
+      ]
+    },
+    {
+      "temperature": 1.5,
+      "top_k": 3,
+      "argmax": 3,
+      "probs": [
+        0.114859556328,
+        0.0,
+        0.0,
+        0.511344466604,
+        0.0,
+        0.0,
+        0.0,
+        0.373795977069,
+        0.0
+      ]
+    },
+    {
+      "temperature": 1.0,
+      "top_k": 1,
+      "argmax": 3,
+      "probs": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "temperature": 0.0,
+      "top_k": null,
+      "argmax": 3,
+      "chosen": 3
+    }
+  ]
+}
