@@ -58,6 +58,7 @@ export function TokenStream(props: Props) {
   const container = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<number | null>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const popover = useRef<HTMLDivElement>(null);
   const shown = visibleCount == null ? tokens : tokens.slice(0, visibleCount);
   const activeToken = active === null ? undefined : shown[active];
 
@@ -73,6 +74,24 @@ export function TokenStream(props: Props) {
     // Directly under the token (no gap), so the pointer can move into the popover.
     setPos({ left: Math.min(span.offsetLeft, maxLeft), top: span.offsetTop + span.offsetHeight + 1 });
   }, [active, shown.length]);
+
+  // Not enough room below the token in the window: open above it instead.
+  // Computed from the active token alone (never the previous `pos`), so a
+  // stale position from the last token can't leak in.
+  useLayoutEffect(() => {
+    const pop = popover.current;
+    const box = container.current;
+    if (!pop || !box || !pos || active === null) return;
+    const span = box.querySelector<HTMLElement>(`[data-i="${active}"]`);
+    if (!span) return;
+    const left = Math.min(span.offsetLeft, Math.max(0, box.clientWidth - POPOVER_W));
+    const height = pop.getBoundingClientRect().height;
+    const rect = span.getBoundingClientRect();
+    const fitsBelow = rect.bottom + 1 + height <= window.innerHeight;
+    const fitsAbove = rect.top - height - 1 >= 0;
+    const top = !fitsBelow && fitsAbove ? span.offsetTop - height - 1 : span.offsetTop + span.offsetHeight + 1;
+    if (top !== pos.top || left !== pos.left) setPos({ left, top });
+  }, [pos, active]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (shown.length === 0) return;
@@ -130,7 +149,7 @@ export function TokenStream(props: Props) {
       </p>
 
       {activeToken && active !== null && pos && (
-        <div className="popover" role="tooltip" style={{ left: pos.left, top: pos.top, width: POPOVER_W }}>
+        <div ref={popover} className="popover" role="tooltip" style={{ left: pos.left, top: pos.top, width: POPOVER_W }}>
           <p className="popover-head">
             <code className="piece">{visiblePiece(activeToken.token)}</code>
             <span className="popover-meta">

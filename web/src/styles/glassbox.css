@@ -468,3 +468,11 @@
   font-weight: 400;
   color: var(--text-faint);
 }
+
+.att-tok.is-newline::before {
+  content: "↵";
+  padding: 0 2px;
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  color: var(--text-faint);
+}

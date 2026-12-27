@@ -141,7 +141,14 @@ export function AttentionPanel({ load, numLayers = 12, numHeads = 12 }: Props) {
               return (
                 <span
                   key={j}
-                  className={j === row ? "att-tok is-query" : after ? "att-tok is-future" : "att-tok"}
+                  className={[
+                    "att-tok",
+                    j === row ? "is-query" : after ? "is-future" : "",
+                    // A newline-only token would be an invisible target: CSS marks it.
+                    t.piece.includes("\n") && t.piece.trim() === "" ? "is-newline" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                   style={after || row === null ? undefined : { backgroundColor: `color-mix(in srgb, var(--accent) ${Math.round(Math.min(1, w / max) * 60)}%, transparent)` }}
                   onMouseEnter={() => {
                     setRow(j);

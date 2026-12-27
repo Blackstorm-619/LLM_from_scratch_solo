@@ -241,6 +241,13 @@
   min-width: 64px;
 }
 
+/* Widths follow the token counts (flex-grow), not the label lengths. */
+.seg-prompt,
+.seg-response {
+  flex-basis: 0;
+  min-width: 88px;
+}
+
 .seg-eos {
   flex: 0 0 auto;
   min-width: 44px;
@@ -417,4 +424,8 @@
 
 .verdict-panel > .notice {
   margin-top: var(--space-4);
+}
+
+.verdict-panel:has(> .notice) {
+  min-height: 0;
 }
