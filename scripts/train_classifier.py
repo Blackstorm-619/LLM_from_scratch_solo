@@ -47,7 +47,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--size", choices=GPT2_SIZES, default="124M")
     parser.add_argument("--models-dir", default=str(DEFAULT_MODELS_DIR))
     parser.add_argument("--data", default=str(DEFAULT_SPAM_TSV), help="SMSSpamCollection TSV")
-    parser.add_argument("--output", default="checkpoints/spam_classifier.pt")
+    # Where the API looks for it (api/settings.py).
+    parser.add_argument("--output", default="checkpoints/llm_checkpoints/spam_classifier.pt")
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--lr", type=float, default=5e-5)

@@ -48,7 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--models-dir", default=str(DEFAULT_MODELS_DIR))
     parser.add_argument("--data", default="data/instruction-data.json")
     parser.add_argument("--data-url", default=INSTRUCTION_DATA_URL)
-    parser.add_argument("--output", default=None, help="default: checkpoints/gpt2-<size>-sft.pt")
+    parser.add_argument(
+        "--output", default=None, help="default: checkpoints/llm_checkpoints/gpt2-<size>-sft.pt"
+    )
     parser.add_argument("--responses-output", default="data/instruction-data-with-response.json")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--batch-size", type=int, default=8)
@@ -70,7 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     device = resolve_device(args.device)
-    output = Path(args.output or f"checkpoints/gpt2-{args.size}-sft.pt")
+    # Default: where the API looks for the 355M model (api/settings.py).
+    output = Path(args.output or f"checkpoints/llm_checkpoints/gpt2-{args.size}-sft.pt")
     tokenizer = get_gpt2_tokenizer()
 
     data = download_and_load_file(args.data, args.data_url)

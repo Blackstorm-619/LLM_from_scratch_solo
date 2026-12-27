@@ -27,6 +27,7 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
 
   // Follow the OS setting until the visitor picks a theme themselves.
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return; // e.g. jsdom
     const query = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = (e: MediaQueryListEvent) => {
       let saved: string | null = null;
