@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections.abc import Callable
@@ -83,6 +84,27 @@ def _load_base(settings: Settings, device: torch.device) -> LoadedModel:
     return LoadedModel(role="base", model=model, metadata={"source": "openai-community/gpt2"})
 
 
+def eval_sidecar_path(checkpoint: Path) -> Path:
+    """``foo.pt`` -> ``foo.eval.json``: evaluation results kept beside a checkpoint."""
+    return checkpoint.with_name(checkpoint.stem + ".eval.json")
+
+
+def _read_eval_sidecar(checkpoint: Path) -> dict[str, Any]:
+    """Load optional evaluation metadata (e.g. the Ollama score) without touching the checkpoint."""
+    path = eval_sidecar_path(checkpoint)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        logger.warning("Ignoring unreadable eval sidecar %s", path)
+        return {}
+    if not isinstance(data, dict):
+        logger.warning("Ignoring eval sidecar %s: expected a JSON object", path)
+        return {}
+    return data
+
+
 def _load_finetuned(
     role: ModelRole, path: Path, kind: CheckpointKind, device: torch.device
 ) -> LoadedModel:
@@ -95,8 +117,12 @@ def _load_finetuned(
         model=ckpt.model,
         max_length=ckpt.max_length,
         labels=ckpt.labels,
-        metadata=ckpt.metadata,
+        metadata=_with_eval(ckpt.metadata, _read_eval_sidecar(path)),
     )
+
+
+def _with_eval(metadata: dict[str, Any], evaluation: dict[str, Any]) -> dict[str, Any]:
+    return {**metadata, "eval": evaluation} if evaluation else dict(metadata)
 
 
 def load_registry(settings: Settings) -> ModelRegistry:

@@ -629,3 +629,24 @@ def test_response_stops_stream_even_if_body_never_iterated() -> None:
 
     asyncio.run(scenario())
     assert stopped.is_set()
+
+
+# -- eval sidecar --------------------------------------------------------------
+
+
+def test_eval_sidecar_merged_into_metadata(tmp_path: Any) -> None:
+    from pathlib import Path
+
+    from api.registry import _read_eval_sidecar, _with_eval, eval_sidecar_path
+
+    ckpt = Path(tmp_path) / "gpt2-355M-sft.pt"
+    assert eval_sidecar_path(ckpt).name == "gpt2-355M-sft.eval.json"
+    assert _read_eval_sidecar(ckpt) == {}  # missing file is fine
+
+    eval_sidecar_path(ckpt).write_text('{"ollama_score": 50.27}', encoding="utf-8")
+    merged = _with_eval({"task": "instruct"}, _read_eval_sidecar(ckpt))
+    assert merged == {"task": "instruct", "eval": {"ollama_score": 50.27}}
+
+    for bad in ("not json", "[1, 2]"):
+        eval_sidecar_path(ckpt).write_text(bad, encoding="utf-8")
+        assert _read_eval_sidecar(ckpt) == {}

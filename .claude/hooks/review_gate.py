@@ -8,9 +8,13 @@ subagent. Otherwise it exits silently.
 "Changed" means: uncommitted changes (including untracked files) plus files
 touched by commits made since the last review. A fingerprint of their contents
 is stored in ``.claude/.review-state.json`` so the same diff is never reviewed
-twice, and ``stop_hook_active`` prevents a block -> review -> block loop.
-Fixes made in response to a review are not recorded as reviewed, so the next
-turn's stop reviews them once more, which is intended.
+twice.
+
+At most one review is requested per user prompt. After the gate blocks once, it
+stays quiet ("pending") for the rest of that prompt, including later turns
+started by background-task notifications, and records follow-up edits (such as
+fixes made in response to the review) as reviewed. Run with ``--reset`` from a
+UserPromptSubmit hook to re-arm it when the user sends a new message.
 
 Standard library only; failures never block the agent (fail open).
 """
@@ -76,13 +80,11 @@ def fingerprint(root: Path, files: list[str]) -> str:
     return digest.hexdigest()
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
     try:
         payload = json.loads(sys.stdin.read() or "{}")
     except json.JSONDecodeError:
         payload = {}
-    if payload.get("stop_hook_active"):
-        return 0  # we are already continuing because of this hook
 
     project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or payload.get("cwd") or ".")
     state_path = project / ".claude" / ".review-state.json"
@@ -90,6 +92,12 @@ def main() -> int:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         state = {}
+
+    if "--reset" in argv:  # new user prompt: allow one review again
+        if state.get("pending"):
+            state["pending"] = False
+            state_path.write_text(json.dumps(state), encoding="utf-8")
+        return 0
 
     try:
         # git prints paths relative to the repo root, which may sit above the project.
@@ -99,12 +107,21 @@ def main() -> int:
     except (OSError, subprocess.CalledProcessError):
         return 0  # not a git repo / git missing: never block
 
-    new_state = {"head": head, "fingerprint": fingerprint(root, files) if files else None}
-    if not files or new_state["fingerprint"] == state.get("fingerprint"):
+    pending = bool(state.get("pending"))
+    new_state: dict[str, object] = {
+        "head": head,
+        "fingerprint": fingerprint(root, files) if files else None,
+        "pending": pending,
+    }
+    already_reviewed = not files or new_state["fingerprint"] == state.get("fingerprint")
+    if already_reviewed or pending or payload.get("stop_hook_active"):
+        # Nothing new, or a review was already requested for this prompt: record the
+        # current state (including review follow-up fixes) as reviewed.
         if new_state != state:
             state_path.write_text(json.dumps(new_state), encoding="utf-8")
         return 0
 
+    new_state["pending"] = True
     state_path.write_text(json.dumps(new_state), encoding="utf-8")
     listed = files[:MAX_FILES_LISTED]
     extra = len(files) - len(listed)
@@ -126,7 +143,7 @@ def main() -> int:
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
+        sys.exit(main(sys.argv[1:]))
     except Exception as exc:  # fail open: a broken hook must not trap the agent
         print(f"review_gate: {exc}", file=sys.stderr)
         sys.exit(0)
