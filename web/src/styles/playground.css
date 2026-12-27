@@ -33,7 +33,6 @@
 
 .pg-output {
   grid-area: output;
-  min-height: 220px;
 }
 
 @media (max-width: 1180px) {
@@ -340,7 +339,6 @@
   border-radius: var(--radius-control);
   background: var(--raised);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-  pointer-events: none;
 }
 
 .popover-head {

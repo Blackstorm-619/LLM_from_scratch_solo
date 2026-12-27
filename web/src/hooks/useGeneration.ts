@@ -65,12 +65,14 @@ export function useGeneration(path: string) {
     };
   };
 
-  const run = useCallback(async (body: Record<string, unknown> & { prompt?: string }, promptText: string) => {
+  /** Resolves to true if the run finished normally (a `done` event), false otherwise. */
+  const run = useCallback(async (body: Record<string, unknown>, promptText: string): Promise<boolean> => {
     controller.current?.abort();
     stopTicker();
     const ctrl = new AbortController();
     controller.current = ctrl;
     setState({ ...IDLE, status: "streaming", prompt: promptText });
+    let finished = false;
 
     try {
       await streamEvents(
@@ -93,6 +95,7 @@ export function useGeneration(path: string) {
               });
               break;
             case "done":
+              finished = true;
               stopTicker();
               setState((s) => ({
                 ...s,
@@ -125,9 +128,10 @@ export function useGeneration(path: string) {
           ? { ...s, status: "error", error: new ApiError(0, "unreachable", "The stream ended unexpectedly") }
           : s,
       );
+      return finished && !ctrl.signal.aborted;
     } catch (err) {
-      if (ctrl.signal.aborted) return;
-      setState((s) => ({ ...s, status: "error", error: toApiError(err) }));
+      if (!ctrl.signal.aborted) setState((s) => ({ ...s, status: "error", error: toApiError(err) }));
+      return false;
     } finally {
       // A superseded run must not clear the ticker of the run that replaced it.
       if (controller.current === ctrl) stopTicker();
