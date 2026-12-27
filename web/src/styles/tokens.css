@@ -1,0 +1,88 @@
+/*
+ * Design tokens. Two themes, switched by <html data-theme="light|dark">.
+ * Light: warm paper with muted crimson. Dark: matte charcoal with muted steel blue.
+ * Washes are low-alpha accent tints; nothing glows.
+ */
+
+:root {
+  --font-sans: "Schibsted Grotesk Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* Type scale: 15px base, minor third (1.2). */
+  --fs-xs: 0.8125rem; /* 13px */
+  --fs-sm: 0.875rem; /* 14px */
+  --fs-base: 0.9375rem; /* 15px */
+  --fs-md: 1.0625rem; /* 17px */
+  --fs-lg: 1.3125rem; /* 21px */
+  --fs-xl: 1.625rem; /* 26px */
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Controls are tighter than panels, so the radius says which is which. */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+
+  --sidebar-width: 256px;
+  --content-width: 880px;
+
+  color-scheme: light;
+}
+
+:root,
+:root[data-theme="light"] {
+  --bg: #f6f4ef;
+  --surface: #eeebe4;
+  --raised: #fbfaf7;
+  --hover: rgba(35, 33, 31, 0.05);
+  --border: #dcd7cc;
+  --border-strong: #c4bdaf;
+
+  --text: #23211f;
+  --text-muted: #5c5852;
+  --text-faint: #7d786f;
+
+  --accent: #9b2c2c;
+  --accent-strong: #b4433a;
+  --accent-wash: rgba(155, 44, 44, 0.07);
+  --accent-wash-strong: rgba(155, 44, 44, 0.14);
+  --on-accent: #fffaf7;
+
+  --ok: #4c7a47;
+  --warn: #9a6512;
+  --warn-wash: rgba(154, 101, 18, 0.08);
+  --danger: #a23b2f;
+  --danger-wash: rgba(162, 59, 47, 0.07);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0d0e11;
+  --surface: #14161b;
+  --raised: #1a1d23;
+  --hover: rgba(231, 229, 224, 0.05);
+  --border: #262a32;
+  --border-strong: #363b45;
+
+  --text: #e7e5e0;
+  --text-muted: #a4a7ae;
+  --text-faint: #7c8089;
+
+  --accent: #5b8ec4;
+  --accent-strong: #4a7aa8;
+  --accent-wash: rgba(91, 142, 196, 0.1);
+  --accent-wash-strong: rgba(91, 142, 196, 0.2);
+  --on-accent: #0d0e11;
+
+  --ok: #7fa878;
+  --warn: #c9a04e;
+  --warn-wash: rgba(201, 160, 78, 0.08);
+  --danger: #d27b6e;
+  --danger-wash: rgba(210, 123, 110, 0.08);
+}
