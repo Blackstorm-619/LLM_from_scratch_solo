@@ -2,19 +2,21 @@ import numpy as np
 import torch
 
 def assign(left, right):
-    """Assign right tensor to left, handling shape mismatches."""
+    """Return `right` as a Parameter shaped like `left`; raise on a shape mismatch.
+
+    Matches the book: reshaping on mismatch would silently accept e.g. a transposed
+    weight matrix (same number of elements) and produce a broken model.
+    The typed, tested version lives in llm/weights.py.
+    """
     # Convert numpy array to tensor if needed
     if isinstance(right, np.ndarray):
         right = torch.tensor(right, dtype=left.dtype)
-    
+
     if left.shape != right.shape:
-        right = right.reshape(left.shape)
-    
+        raise ValueError(f"Shape mismatch. Left: {left.shape}, Right: {right.shape}")
+
     return torch.nn.Parameter(right)
 
-def load_weights_into_gpt(gpt, params):
-    gpt.pos_emb.weight = assign(gpt.pos_emb.weight, params['wpe'])
-    # ... rest of function
 def load_weights_into_gpt(gpt, params):
     gpt.pos_emb.weight = assign(gpt.pos_emb.weight, params['wpe'])
     gpt.tok_emb.weight = assign(gpt.tok_emb.weight, params['wte'])

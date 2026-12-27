@@ -48,6 +48,7 @@ dev = [
     "httpx~=0.29",
     "ruff~=0.17",
     "mypy~=2.5",
+    "pandas-stubs~=3.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -86,6 +87,8 @@ python_version = "3.11"
 strict = true
 files = ["llm", "tests"]
 warn_unused_configs = true
+# torch leaves a few core methods (e.g. Tensor.backward) unannotated.
+untyped_calls_exclude = ["torch"]
 
 # ---------------------------------------------------------------------------
 # Pytest
